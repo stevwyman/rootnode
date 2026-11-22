@@ -70,16 +70,16 @@ class IndividualModelTests(TestCase):
         self.assertEqual(person.full_name(), "King of England")
         self.assertEqual(person.civil_name(), "Edward Windsor")
 
-    def test_civil_name_puts_suffix_before_surname(self):
+    def test_civil_name_puts_given_then_prefix_then_surname(self):
         person = Individual.objects.create(
             gedcom_tree=self.tree1,
-            name_prefix="Dr.",
-            given_name="John",
+            name_prefix="von",
+            given_name="Johann",
             name_suffix="Jr.",
-            surname="Smith",
+            surname="Müller",
         )
-        self.assertEqual(person.civil_name(), "Dr. John Jr. Smith")
-        self.assertEqual(person.full_name(), "Dr. John Jr. Smith")
+        self.assertEqual(person.civil_name(), "Johann von Jr. Müller")
+        self.assertEqual(person.full_name(), "Johann von Jr. Müller")
 
 class IndividualListViewTests(TestCase):
     def setUp(self):
@@ -243,8 +243,41 @@ class IndividualListViewTests(TestCase):
         self.client.login(username="auth_user", password="password")
         response = self.client.get(api_url, {"q": "Wales"})
         self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        texts = [row["text"] for row in results]
+        self.assertTrue(any(str(self.person.pk) == str(row["id"]) for row in results))
+        self.assertTrue(any("Test Person" in text for text in texts))
+        self.assertFalse(any("Prince of Wales" in text for text in texts))
+
+    def test_select2_api_uses_given_prefix_surname(self):
+        self.person.given_name = "Johann"
+        self.person.name_prefix = "von"
+        self.person.surname = "Müller"
+        self.person.save(update_fields=["given_name", "name_prefix", "surname"])
+        api_url = reverse(
+            "genview:api-search-individuals", kwargs={"tree_id": self.tree.id}
+        )
+        self.client.login(username="auth_user", password="password")
+        response = self.client.get(api_url, {"q": "Johann"})
+        self.assertEqual(response.status_code, 200)
         texts = [row["text"] for row in response.json()["results"]]
-        self.assertTrue(any("Prince of Wales" in text for text in texts))
+        self.assertTrue(any("Johann von Müller" in text for text in texts))
+        self.assertFalse(any("von Johann" in text for text in texts))
+
+    def test_detail_header_uses_given_prefix_surname(self):
+        self.person.given_name = "Johann"
+        self.person.name_prefix = "von"
+        self.person.surname = "Müller"
+        self.person.save(update_fields=["given_name", "name_prefix", "surname"])
+        url = reverse(
+            "genview:individual-detail",
+            kwargs={"tree_id": self.tree.id, "pk": self.person.pk},
+        )
+        self.client.login(username="auth_user", password="password")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Johann von Müller")
+        self.assertNotContains(response, "von Johann Müller")
 
 
 class GlobalSearchViewTests(TestCase):

@@ -243,7 +243,11 @@ class Source(GedcomIdMixin):
     title = models.CharField(max_length=255, help_text="Titel / Kurzbeschreibung")
     author = models.CharField(max_length=255, blank=True)
     publication_facts = models.CharField(max_length=255, blank=True)
-    text = models.TextField(blank=True)
+    text = models.TextField(
+        blank=True,
+        verbose_name=_("Abschrift / Transkript"),
+        help_text=_("Wortlaut des Kirchenbucheintrags oder der Urkunde."),
+    )
 
     gedcom_tree = models.ForeignKey(
         Tree, on_delete=models.CASCADE, related_name="sources"
@@ -278,10 +282,16 @@ class Individual(GedcomIdMixin):
     given_name = models.CharField(max_length=150, blank=True)
     surname = models.CharField(max_length=150, blank=True)
     name_prefix = models.CharField(
-        max_length=50, blank=True, help_text="z. B. Dr., Sir"
+        max_length=50,
+        blank=True,
+        verbose_name=_("Namenspräfix"),
+        help_text=_("z. B. von, van, de — steht vor dem Nachnamen"),
     )
     name_suffix = models.CharField(
-        max_length=50, blank=True, help_text="z. B. Jr., III"
+        max_length=50,
+        blank=True,
+        verbose_name=_("Namenssuffix"),
+        help_text=_("z. B. Jr., III — steht vor dem Nachnamen"),
     )
     sex = models.CharField(max_length=1, choices=Sex.choices, default=Sex.UNKNOWN)
 
@@ -322,10 +332,10 @@ class Individual(GedcomIdMixin):
     def civil_name(self) -> str:
         """GIVN/SURN (and prefix/suffix), ignoring GEDCOM TITL.
 
-        Order is prefix, given, suffix, surname so Jr./III/von sit in front
-        of the family name rather than wrapping the whole name.
+        Order is given, prefix, suffix, surname so particles like von/van
+        and Jr./III sit in front of the family name.
         """
-        parts = [self.name_prefix, self.given_name, self.name_suffix, self.surname]
+        parts = [self.given_name, self.name_prefix, self.name_suffix, self.surname]
         return " ".join(p for p in parts if p).strip() or "Unnamed"
 
     def _titl_events(self) -> list["Event"]:
@@ -941,7 +951,11 @@ class Place(GedcomIdMixin):
     # Security: Tie the place to a specific tree
     gedcom_tree = models.ForeignKey('Tree', on_delete=models.CASCADE, related_name='places')
     
-    name = models.CharField(max_length=255, verbose_name="Ortsname")
+    name = models.CharField(
+        max_length=255,
+        verbose_name="Ortsname",
+        help_text=_("Ort oder genaue Adresse, z. B. Lübbecker Straße 12, Herford"),
+    )
     
     # Coordinates (DecimalField is best for GPS coordinates)
     # 9 digits total, 6 after the decimal point gives sub-meter accuracy!
@@ -1353,6 +1367,13 @@ class MediaObject(GedcomIdMixin):
         blank=True, 
         related_name='media_objects',
         help_text=_("Ereignisse, mit denen dieses Medium verknüpft ist")
+    )
+    places = models.ManyToManyField(
+        "Place",
+        blank=True,
+        related_name="media_objects",
+        help_text=_("Orte, mit denen dieses Medium verknüpft ist"),
+        verbose_name=_("Orte"),
     )
     entity_tags = models.ManyToManyField(
         EntityTag,

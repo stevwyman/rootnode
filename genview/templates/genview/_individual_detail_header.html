@@ -1,10 +1,10 @@
 {% load i18n %}
 <div class="row">
     <h2 class="card-title fw-bold text-dark mb-1">
-        {{ object.full_name }}
+        {{ object.civil_name }}
     </h2>
     {% if object.primary_title %}
-        <p class="text-muted mb-2">{{ object.civil_name }}</p>
+        <p class="text-muted mb-2">👑 {{ object.primary_title }}</p>
         {% if object.noble_titles|length > 1 %}
         <div class="mb-2">
             {% for title in object.noble_titles %}

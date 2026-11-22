@@ -52,6 +52,10 @@
                     <label class="form-label fw-bold">{{ form.events.label }}</label>
                     {{ form.events }}
                 </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">{{ form.places.label }}</label>
+                    {{ form.places }}
+                </div>
                 {% include "genview/_entity_tag_form_field.html" %}
                 <div class="form-check mb-3">
                     {{ form.is_portrait }} {{ form.is_portrait.label_tag }}
@@ -81,6 +85,7 @@ jQuery(document).ready(function($) {
         quickCreate: document.getElementById("sourceQuickCreateModal") ? { kind: "source" } : null
     });
     initGenviewSelect2('.select2-events', "{% url 'genview:api-search-events' tree_id=tree_id %}", "Ereignisse suchen...");
+    initGenviewSelect2('.select2-places', "{% url 'genview:api-search-places' tree_id=tree_id %}", "Orte suchen...");
 
     // ==========================================
     // 🔥 DER FIX: JS zwingt Select2 zur Vorauswahl beim Anlegen
@@ -116,6 +121,14 @@ jQuery(document).ready(function($) {
         if (!eventSelect.val() || eventSelect.val().length === 0) {
             var eventOption = new Option("{{ event.event_type.name|default:'Ereignis' }} - {{ event.parsed_date|default:event.raw_date|default:'Kein Datum' }}", "{{ event.id }}", true, true);
             eventSelect.append(eventOption).trigger('change');
+        }
+    {% endif %}
+
+    {% if place %}
+        var placeSelect = $('.select2-places');
+        if (!placeSelect.val() || placeSelect.val().length === 0) {
+            var placeOption = new Option("{{ place.name|escapejs }}", "{{ place.id }}", true, true);
+            placeSelect.append(placeOption).trigger('change');
         }
     {% endif %}
 });

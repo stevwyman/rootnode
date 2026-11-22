@@ -45,13 +45,13 @@
         </div>
         <div class="card shadow-sm mb-4">
             <div class="card-header bg-light">
-                <h5 class="mb-0">Text / Transkription</h5>
+                <h5 class="mb-0">{% trans "Abschrift / Transkript" %}</h5>
             </div>
             <div class="card-body">
                 {% if source.text %}
                     <div class="source-text text-secondary" style="white-space: pre-wrap; font-family: Georgia, serif; line-height: 1.6;">{{ source.text }}</div>
                 {% else %}
-                    <p class="text-muted fst-italic mb-0">Kein Text für diese Quelle hinterlegt.</p>
+                    <p class="text-muted fst-italic mb-0">{% trans "Noch keine Abschrift hinterlegt." %}</p>
                 {% endif %}
             </div>
         </div>

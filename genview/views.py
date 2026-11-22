@@ -1176,6 +1176,12 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
                 child=person
             ).values_list('family_id', flat=True)
 
+            linked_place_ids = Event.objects.filter(gedcom_tree_id=tree_id).filter(
+                Q(individual=person)
+                | Q(family__husband=person)
+                | Q(family__wife=person)
+            ).exclude(place_id__isnull=True).values_list("place_id", flat=True)
+
             all_gallery_media = MediaObject.objects.filter(
                 gedcom_tree_id=tree_id
             ).filter(
@@ -1186,8 +1192,9 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
                 Q(families__husband=person) |
                 Q(families__wife=person) |
                 Q(families__in=birth_family_ids) |
-                Q(sources__events__individual=person)
-            ).distinct().prefetch_related('individuals', 'families', 'events')
+                Q(sources__events__individual=person) |
+                Q(places__in=linked_place_ids)
+            ).distinct().prefetch_related('individuals', 'families', 'events', 'places')
             all_gallery_media = _visible_media_qs(
                 all_gallery_media, apply_privacy, tree_id
             )
@@ -2296,6 +2303,7 @@ class MediaObjectDetailView(TreeAccessMixin, DetailView):
             "families__husband",
             "families__wife",
             "sources",
+            "places",
             "events__individual",
             "events__family__husband",
             "events__family__wife"
@@ -2669,6 +2677,7 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
             "events__individual",
             "events__family__husband",
             "events__family__wife",
+            "places",
             "entity_tags",
         )
 
@@ -2893,7 +2902,8 @@ class MediaObjectCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView)
         self.person = None
         self.family = None
         self.source = None
-        self.event = None  
+        self.event = None
+        self.place = None
 
         tree_id = kwargs.get("tree_id")
 
@@ -2905,6 +2915,8 @@ class MediaObjectCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView)
             self.source = get_object_or_404(Source, pk=kwargs.get("source_pk"), gedcom_tree_id=tree_id)
         if "event_pk" in kwargs:
             self.event = get_object_or_404(Event, pk=kwargs.get("event_pk"), gedcom_tree_id=tree_id)
+        if "place_pk" in kwargs:
+            self.place = get_object_or_404(Place, pk=kwargs.get("place_pk"), gedcom_tree_id=tree_id)
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -2912,6 +2924,11 @@ class MediaObjectCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView)
         kwargs = super().get_form_kwargs()
         # Baum-ID an die Form übergeben (für die Querysets)
         kwargs["tree_id"] = self.kwargs.get("tree_id")
+        kwargs["person"] = self.person
+        kwargs["family"] = self.family
+        kwargs["source"] = self.source
+        kwargs["event"] = self.event
+        kwargs["place"] = self.place
         return kwargs
 
     def get_context_data(self, **kwargs):
@@ -2922,6 +2939,7 @@ class MediaObjectCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView)
         context['family'] = self.family
         context['source'] = self.source
         context['event'] = self.event
+        context['place'] = self.place
         return context
 
     def form_valid(self, form):
@@ -2961,6 +2979,11 @@ class MediaObjectCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView)
             return reverse_lazy(
                 "genview:event-edit",  # Use the URL name for your event edit view
                 kwargs={"tree_id": tree_id, "pk": self.event.pk}
+            )
+        if self.place:
+            return reverse_lazy(
+                "genview:place-detail",
+                kwargs={"tree_id": tree_id, "pk": self.place.pk},
             )
 
         # Fallback: Zur Medien-Übersicht des Baums
@@ -3204,6 +3227,7 @@ class PlaceDetailView(TreeAccessMixin, DetailView):
 
         return Place.objects.filter(gedcom_tree_id=tree_id).prefetch_related(
             "entity_tags",
+            "media_objects",
             Prefetch("events", queryset=sorted_events_qs)
         )
 
@@ -3212,6 +3236,11 @@ class PlaceDetailView(TreeAccessMixin, DetailView):
         events = list(self.object.events.all())
         ctx["place_events"] = events
         ctx["place_event_count"] = len(events)
+        ctx["place_media"] = _visible_media_qs(
+            self.object.media_objects.all(),
+            self.get_apply_privacy(),
+            self.kwargs.get("tree_id"),
+        )
         story_mentions_for_context(ctx, self.object)
         return ctx
 
@@ -3235,7 +3264,10 @@ class PlaceCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView):
         return response
 
     def get_success_url(self):
-        return reverse_lazy("genview:place-list", kwargs={"tree_id": self.kwargs.get("tree_id")})
+        return reverse_lazy(
+            "genview:place-detail",
+            kwargs={"tree_id": self.kwargs.get("tree_id"), "pk": self.object.pk},
+        )
     
 # --- 4. Update View ---
 class PlaceUpdateView(LoginRequiredMixin, TreeEditAccessMixin, UpdateView):
@@ -4239,6 +4271,40 @@ class AddExistingMediaToSourceView(LoginRequiredMixin, TreeEditAccessMixin, Form
         # Zurück zur Detailseite der Quelle leiten
         return redirect('genview:source-detail', tree_id=tree_id, pk=source.pk)
 
+
+class AddExistingMediaToPlaceView(LoginRequiredMixin, TreeEditAccessMixin, FormView):
+    template_name = "genview/add_existing_media.html"
+    form_class = AddExistingMediaForm
+
+    def dispatch(self, request, *args, **kwargs):
+        tree_id = self.kwargs.get("tree_id")
+        self.place = get_object_or_404(
+            Place, pk=self.kwargs.get("place_id"), gedcom_tree_id=tree_id
+        )
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        tree_id = self.kwargs.get("tree_id")
+        kwargs["tree"] = get_object_or_404(Tree, pk=tree_id)
+        kwargs["target_obj"] = self.place
+        return kwargs
+
+    def form_valid(self, form):
+        selected_media = form.cleaned_data["media_objects"]
+        self.place.media_objects.add(*selected_media)
+        messages.success(
+            self.request,
+            _("%(count)s Medien erfolgreich mit dem Ort verknüpft.")
+            % {"count": selected_media.count()},
+        )
+        return redirect(
+            "genview:place-detail",
+            tree_id=self.kwargs.get("tree_id"),
+            pk=self.place.pk,
+        )
+
+
 # --- 5. Delete View ---
 class SourceDeleteView(LoginRequiredMixin, TreeEditAccessMixin, DeleteView):
     model = Source
@@ -4323,7 +4389,7 @@ class IndividualSearchAPIView(GenericSelect2APIView):
     extra_term_q = staticmethod(Individual.title_search_q)
 
     def get_display_text(self, obj):
-        return f"{obj.full_name()} ({obj.gedcom_id})"
+        return f"{obj.civil_name()} ({obj.gedcom_id})"
 
 # --- Die API für Quellen ---
 class SourceSearchAPIView(GenericSelect2APIView):

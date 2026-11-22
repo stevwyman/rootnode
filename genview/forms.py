@@ -127,9 +127,9 @@ class IndividualForm(ModelForm):
         fields = [
             "gedcom_id",
             "given_name",
-            "surname",
             "name_prefix",
             "name_suffix",
+            "surname",
             "sex",
             "notes",
             "sources",
@@ -590,6 +590,7 @@ class MediaObjectForm(forms.ModelForm):
             "families",
             "sources",
             "events",
+            "places",
             "entity_tags",
             "is_portrait",
             "is_private"
@@ -604,12 +605,13 @@ class MediaObjectForm(forms.ModelForm):
             'sources': forms.SelectMultiple(attrs={'class': 'form-control select2-sources'}),
             'events': forms.SelectMultiple(attrs={'class': 'form-control select2-events'}),
             "families": forms.SelectMultiple(attrs={'class': 'form-control select2-families'}),
+            "places": forms.SelectMultiple(attrs={'class': 'form-control select2-places'}),
             "is_portrait": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "is_private": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
 
     # Füge tree_id als optionalen Parameter hinzu, um Daten-Leaks zu verhindern!
-    def __init__(self, *args, person=None, family=None, source=None, event=None, tree_id=None, **kwargs):
+    def __init__(self, *args, person=None, family=None, source=None, event=None, place=None, tree_id=None, **kwargs):
         
         # 🔥 DER FIX FÜRS ANLEGEN: Wir setzen die initial-Werte VOR dem super() Aufruf!
         # So weiß Django direkt beim Aufbau des Formulars, was markiert sein soll.
@@ -618,6 +620,7 @@ class MediaObjectForm(forms.ModelForm):
         if family: initial['families'] = [family.pk]
         if source: initial['sources'] = [source.pk]
         if event: initial['events'] = [event.pk]
+        if place: initial['places'] = [place.pk]
         kwargs['initial'] = initial
 
         super().__init__(*args, **kwargs)
@@ -632,6 +635,8 @@ class MediaObjectForm(forms.ModelForm):
             current_tree_id = source.gedcom_tree_id
         elif event:
             current_tree_id = event.gedcom_tree_id
+        elif place:
+            current_tree_id = place.gedcom_tree_id
         elif self.instance and self.instance.pk:
             current_tree_id = self.instance.gedcom_tree_id
 
@@ -681,12 +686,24 @@ class MediaObjectForm(forms.ModelForm):
                     (obj.id, f"{obj.event_type.name if obj.event_type else 'Event'} - {obj.parsed_date or obj.raw_date or ''}") 
                     for obj in sel_evts
                 ]
+
+            # --- Places ---
+            if "places" in self.fields:
+                self.fields["places"].queryset = Place.objects.filter(gedcom_tree_id=current_tree_id)
+                sel_places = list(self.instance.places.all()) if self.instance and self.instance.pk else []
+                if place and place not in sel_places:
+                    sel_places.append(place)
+
+                self.fields["places"].widget.choices = [
+                    (obj.id, obj.name) for obj in sel_places
+                ]
         else:
             # Fallback (bleibt wie vorher)
             self.fields["individuals"].queryset = Individual.objects.none()
             if "families" in self.fields: self.fields["families"].queryset = Family.objects.none()
             if "sources" in self.fields: self.fields["sources"].queryset = Source.objects.none()
-            if "events" in self.fields: self.fields["events"].queryset = Event.objects.none() 
+            if "events" in self.fields: self.fields["events"].queryset = Event.objects.none()
+            if "places" in self.fields: self.fields["places"].queryset = Place.objects.none() 
 
         bind_entity_tag_field(self, current_tree_id) 
 
@@ -779,6 +796,12 @@ class AddExistingMediaForm(forms.Form):
                     qs = qs.exclude(individuals=self.target_obj)
                 elif isinstance(self.target_obj, Family):
                     qs = qs.exclude(families=self.target_obj)
+                elif isinstance(self.target_obj, Source):
+                    qs = qs.exclude(sources=self.target_obj)
+                elif isinstance(self.target_obj, Event):
+                    qs = qs.exclude(events=self.target_obj)
+                elif isinstance(self.target_obj, Place):
+                    qs = qs.exclude(places=self.target_obj)
 
             self.fields['media_objects'].queryset = qs
             
@@ -791,7 +814,10 @@ class PlaceForm(forms.ModelForm):
         model = Place
         fields = ['name', 'latitude', 'longitude', 'gov_id', 'entity_tags']
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'z.B. Berlin, Deutschland'}),
+            'name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'z.B. Lübbecker Straße 12, Herford',
+            }),
             'latitude': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.000001'}),
             'longitude': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.000001'}),
             'gov_id': forms.TextInput(
@@ -968,12 +994,21 @@ class SourceForm(forms.ModelForm):
         model = Source
         # Adjust these fields based on exactly what is in your models.py!
         fields = ["gedcom_id", "title", "author", "publication_facts", "text"]
+        labels = {
+            "title": _("Titel"),
+            "author": _("Autor"),
+            "publication_facts": _("Publikation"),
+        }
         widgets = {
             "gedcom_id": forms.TextInput(attrs={"class": "form-control"}),
             "title": forms.TextInput(attrs={"class": "form-control"}),
             "author": forms.TextInput(attrs={"class": "form-control"}),
             "publication_facts": forms.TextInput(attrs={"class": "form-control"}),
-            "text": forms.Textarea(attrs={"class": "form-control", "rows": 4}),
+            "text": forms.Textarea(attrs={
+                "class": "form-control font-monospace",
+                "rows": 12,
+                "placeholder": "Wortlaut des Kirchenbucheintrags, z. B. „Am 12. März 1842 wurde getauft …“",
+            }),
         }
 
 
@@ -983,6 +1018,13 @@ class SourceQuickCreateForm(forms.ModelForm):
     class Meta:
         model = Source
         fields = ["title", "author", "publication_facts", "text"]
+        widgets = {
+            "text": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 6,
+                "placeholder": "Wortlaut des Kirchenbucheintrags …",
+            }),
+        }
 
     def clean_title(self):
         title = (self.cleaned_data.get("title") or "").strip()

@@ -366,6 +366,12 @@ urlpatterns = [
     path('tree/<int:tree_id>/places/', views.PlaceListView.as_view(), name='place-list'),
     path('tree/<int:tree_id>/places/add/', views.PlaceCreateView.as_view(), name='place-create'),
     path('tree/<int:tree_id>/places/<int:pk>/', views.PlaceDetailView.as_view(), name='place-detail'),
+    path('tree/<int:tree_id>/places/<int:place_pk>/media/add/', views.MediaObjectCreateView.as_view(), name='media-create-place'),
+    path(
+        'tree/<int:tree_id>/places/<int:place_id>/add-existing-media/',
+        views.AddExistingMediaToPlaceView.as_view(),
+        name='add-existing-media-to-place',
+    ),
     path('tree/<int:tree_id>/places/<int:pk>/edit/', views.PlaceUpdateView.as_view(), name='place-edit'),
     path('tree/<int:tree_id>/places/<int:pk>/delete/', views.PlaceDeleteView.as_view(), name='place-delete'),
     path('tree/<int:tree_id>/places/cleanup/', views.PlaceDeduplicationView.as_view(), name='place-deduplication'),

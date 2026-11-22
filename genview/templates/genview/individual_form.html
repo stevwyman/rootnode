@@ -37,20 +37,26 @@
                 {{ form.given_name.errors }}
             </div>
 
-            <div class="mb-3">
-                {{ form.surname.label_tag }} {{ form.surname }}
-                {{ form.surname.errors }}
-            </div>
-
-            <div class="row g-3">
+            <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     {{ form.name_prefix.label_tag }} {{ form.name_prefix }}
+                    {% if form.name_prefix.help_text %}
+                        <div class="form-text">{{ form.name_prefix.help_text }}</div>
+                    {% endif %}
                     {{ form.name_prefix.errors }}
                 </div>
                 <div class="col-md-6">
                     {{ form.name_suffix.label_tag }} {{ form.name_suffix }}
+                    {% if form.name_suffix.help_text %}
+                        <div class="form-text">{{ form.name_suffix.help_text }}</div>
+                    {% endif %}
                     {{ form.name_suffix.errors }}
                 </div>
+            </div>
+
+            <div class="mb-3">
+                {{ form.surname.label_tag }} {{ form.surname }}
+                {{ form.surname.errors }}
             </div>
 
             <div class="mb-3">

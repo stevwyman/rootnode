@@ -1115,3 +1115,45 @@ msgstr "German"
 #: rootnode/settings.py:169
 msgid "English"
 msgstr "English"
+
+msgid "Namenspräfix"
+msgstr "Name prefix"
+
+msgid "Namenssuffix"
+msgstr "Name suffix"
+
+msgid "z. B. von, van, de — steht vor dem Nachnamen"
+msgstr "e.g. von, van, de — appears before the surname"
+
+msgid "z. B. Jr., III — steht vor dem Nachnamen"
+msgstr "e.g. Jr., III — appears before the surname"
+
+msgid "Abschrift / Transkript"
+msgstr "Transcript"
+
+msgid "Wortlaut des Kirchenbucheintrags oder der Urkunde."
+msgstr "Wording of the church-book entry or certificate."
+
+msgid "Noch keine Abschrift hinterlegt."
+msgstr "No transcript has been entered yet."
+
+msgid "Ort oder genaue Adresse, z. B. Lübbecker Straße 12, Herford"
+msgstr "Place or exact address, e.g. Lübbecker Straße 12, Herford"
+
+msgid "Orte, mit denen dieses Medium verknüpft ist"
+msgstr "Places linked to this media item"
+
+msgid "Fotos zu diesem Ort"
+msgstr "Photos of this place"
+
+msgid "Neues Foto"
+msgstr "New photo"
+
+msgid "Bestehendes Foto verknüpfen"
+msgstr "Link existing photo"
+
+msgid "Noch keine Fotos mit diesem Ort verknüpft."
+msgstr "No photos are linked to this place yet."
+
+msgid "%(count)s Medien erfolgreich mit dem Ort verknüpft."
+msgstr "%(count)s media items linked to the place."

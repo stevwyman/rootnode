@@ -1,6 +1,6 @@
 {% load i18n %}
-{% with people=item.individuals.all families=item.families.all events=item.events.all %}
-{% if people or families or events %}
+{% with people=item.individuals.all families=item.families.all events=item.events.all places=item.places.all %}
+{% if people or families or events or places %}
     <div class="mt-auto mb-2 small media-gallery__relations">
         {% if people %}
             <div class="mb-1">
@@ -62,6 +62,24 @@
                     {% endfor %}
                     {% if events|length > 3 %}
                         <li><em>… {% trans "und" %} {{ events|length|add:"-3" }} {% trans "weitere" %}</em></li>
+                    {% endif %}
+                </ul>
+            </div>
+        {% endif %}
+
+        {% if places %}
+            <div class="mb-1">
+                <strong>{% trans "Orte" %}:</strong>
+                <ul class="list-unstyled mb-0">
+                    {% for place in places|slice:":3" %}
+                        <li>
+                            <a href="{% url 'genview:place-detail' tree_id=tree_id pk=place.pk %}">
+                                {{ place.name }}
+                            </a>
+                        </li>
+                    {% endfor %}
+                    {% if places|length > 3 %}
+                        <li><em>… {% trans "und" %} {{ places|length|add:"-3" }} {% trans "weitere" %}</em></li>
                     {% endif %}
                 </ul>
             </div>

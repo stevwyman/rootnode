@@ -22,8 +22,9 @@
                         <input type="text" class="form-control" id="source-quick-publication" name="publication_facts" maxlength="255">
                     </div>
                     <div class="mb-3 mb-0">
-                        <label class="form-label" for="source-quick-text">{% trans "Text" %}</label>
-                        <textarea class="form-control" id="source-quick-text" name="text" rows="3"></textarea>
+                        <label class="form-label" for="source-quick-text">{% trans "Abschrift / Transkript" %}</label>
+                        <textarea class="form-control" id="source-quick-text" name="text" rows="6" placeholder="{% trans 'Wortlaut des Kirchenbucheintrags oder der Urkunde.' %}"></textarea>
+                        <div class="form-text">{% trans "Wortlaut des Kirchenbucheintrags oder der Urkunde." %}</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -47,7 +48,7 @@
                     <div class="alert alert-danger d-none quick-create-error" role="alert"></div>
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="place-quick-name">{% trans "Ortsname" %}</label>
-                        <input type="text" class="form-control" id="place-quick-name" name="name" required maxlength="255" placeholder="z.B. Berlin, Deutschland">
+                        <input type="text" class="form-control" id="place-quick-name" name="name" required maxlength="255" placeholder="z.B. Lübbecker Straße 12, Herford">
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">
