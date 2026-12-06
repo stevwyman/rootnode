@@ -1,0 +1,53 @@
+.ancestor-map-icon {
+    background: transparent;
+    border: none;
+}
+
+.ancestor-map-marker {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    background: #6c757d;
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-transform: uppercase;
+}
+
+.ancestor-map-marker img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.ancestor-map-marker.is-root {
+    border-color: var(--bs-primary, #0d6efd);
+    box-shadow: 0 0 0 2px var(--bs-primary, #0d6efd), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.ancestor-map-count {
+    background: #0d6efd;
+    font-size: 0.95rem;
+}
+
+.ancestor-map-popup {
+    min-width: 180px;
+    max-width: 260px;
+}
+
+.ancestor-map-popup .list-group {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.ancestor-map-popup a {
+    text-decoration: none;
+}

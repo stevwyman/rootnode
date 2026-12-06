@@ -594,10 +594,15 @@ class GuestAncestorPagePrivacyTests(TestCase):
         stations_json = json.dumps(
             response.context["lifecycle_stations"], default=str
         )
+        ancestor_map_json = json.dumps(
+            response.context["ancestor_map_locations"], default=str
+        )
         self.assertIn("Ada Lovelace", tree_json)
         self.assertIn("Charles Babbage", tree_json)
         self.assertNotIn("SecretChild", tree_json)
         self.assertNotIn("SecretChild", stations_json)
+        self.assertNotIn("SecretChild", ancestor_map_json)
+        self.assertIn("Ada Lovelace", ancestor_map_json)
         self.assertNotContains(response, "SecretChild")
         self.assertNotContains(response, "SecretSibling")
         self.assertNotContains(response, "Vertrauliche Person")

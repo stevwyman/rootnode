@@ -141,3 +141,143 @@ document.addEventListener("DOMContentLoaded", function() {
     });
 });
 </script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    let ancestorMap = null;
+    const ancestorTabButton = document.getElementById("ancestor-map-tab");
+    const locationsEl = document.getElementById("ancestor-map-locations");
+    const locations = locationsEl ? JSON.parse(locationsEl.textContent) : [];
+    const emptyMsg = "{% filter escapejs %}{% trans 'Für diese Person und ihre Vorfahren sind noch keine Ortskoordinaten hinterlegt.' %}{% endfilter %}";
+    const peopleHereLabel = "{% filter escapejs %}{% trans 'Personen an diesem Ort' %}{% endfilter %}";
+
+    if (!ancestorTabButton || typeof L === "undefined") {
+        return;
+    }
+
+    function personCount(marker) {
+        return (marker.options && marker.options.personCount) || 1;
+    }
+
+    function personIcon(person) {
+        const classes = ["ancestor-map-marker"];
+        if (person.is_root) {
+            classes.push("is-root");
+        }
+        let inner;
+        if (person.portrait_url) {
+            inner = `<img src="${escapeHtml(person.portrait_url)}" alt="">`;
+        } else {
+            inner = escapeHtml(person.initials || "?");
+        }
+        return L.divIcon({
+            className: "ancestor-map-icon",
+            html: `<div class="${classes.join(" ")}">${inner}</div>`,
+            iconSize: [40, 40],
+            iconAnchor: [20, 20],
+            popupAnchor: [0, -18]
+        });
+    }
+
+    function countIcon(count) {
+        return L.divIcon({
+            className: "ancestor-map-icon",
+            html: `<div class="ancestor-map-marker ancestor-map-count">${escapeHtml(String(count))}</div>`,
+            iconSize: [40, 40],
+            iconAnchor: [20, 20],
+            popupAnchor: [0, -18]
+        });
+    }
+
+    function popupHtml(location) {
+        const people = location.people || [];
+        const items = people.map(function(person) {
+            return `<a class="list-group-item list-group-item-action py-2" href="${escapeHtml(person.url)}" target="_blank" rel="noopener">${escapeHtml(person.name)}</a>`;
+        }).join("");
+        const heading = people.length > 1
+            ? `<div class="small text-muted mb-1">${peopleHereLabel}</div>`
+            : "";
+        return `<div class="ancestor-map-popup"><div class="fw-semibold mb-2">${escapeHtml(location.place || "")}</div>${heading}<div class="list-group list-group-flush">${items}</div></div>`;
+    }
+
+    function initAncestorMap() {
+        if (ancestorMap !== null) {
+            ancestorMap.invalidateSize();
+            return;
+        }
+
+        const mapContainer = document.getElementById("ancestor-map");
+        if (!mapContainer) {
+            return;
+        }
+
+        if (locations.length === 0) {
+            mapContainer.replaceChildren();
+            const msg = document.createElement("div");
+            msg.className = "d-flex h-100 align-items-center justify-content-center text-muted bg-light";
+            msg.textContent = emptyMsg;
+            mapContainer.appendChild(msg);
+            ancestorMap = { invalidateSize: function() {} };
+            return;
+        }
+
+        ancestorMap = L.map("ancestor-map").setView([locations[0].lat, locations[0].lng], 6);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "© OpenStreetMap-Mitwirkende",
+            maxZoom: 19
+        }).addTo(ancestorMap);
+
+        const clusterOptions = {
+            maxClusterRadius: 60,
+            spiderfyOnMaxZoom: true,
+            showCoverageOnHover: false,
+            zoomToBoundsOnClick: true,
+            iconCreateFunction: function(cluster) {
+                let total = 0;
+                cluster.getAllChildMarkers().forEach(function(marker) {
+                    total += personCount(marker);
+                });
+                const sizeClass = total < 10 ? "small" : (total < 100 ? "medium" : "large");
+                return L.divIcon({
+                    html: `<div><span>${total}</span></div>`,
+                    className: "marker-cluster marker-cluster-" + sizeClass,
+                    iconSize: L.point(40, 40)
+                });
+            }
+        };
+        const layer = (typeof L.markerClusterGroup === "function")
+            ? L.markerClusterGroup(clusterOptions)
+            : L.layerGroup();
+
+        locations.forEach(function(location) {
+            const people = location.people || [];
+            if (!people.length) {
+                return;
+            }
+            const icon = people.length === 1 ? personIcon(people[0]) : countIcon(people.length);
+            const marker = L.marker([location.lat, location.lng], {
+                icon: icon,
+                personCount: people.length,
+                title: people.length === 1 ? (people[0].name || location.place) : location.place
+            });
+            marker.bindPopup(popupHtml(location), { maxWidth: 280 });
+            layer.addLayer(marker);
+        });
+
+        ancestorMap.addLayer(layer);
+        const bounds = locations.map(function(location) {
+            return [location.lat, location.lng];
+        });
+        if (bounds.length === 1) {
+            ancestorMap.setView(bounds[0], 10);
+        } else {
+            ancestorMap.fitBounds(L.latLngBounds(bounds), { padding: [40, 40], maxZoom: 12 });
+        }
+    }
+
+    ancestorTabButton.addEventListener("shown.bs.tab", initAncestorMap);
+    if (ancestorTabButton.classList.contains("active")) {
+        initAncestorMap();
+    }
+});
+</script>

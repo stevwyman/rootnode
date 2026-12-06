@@ -1157,3 +1157,18 @@ msgstr "No photos are linked to this place yet."
 
 msgid "%(count)s Medien erfolgreich mit dem Ort verknüpft."
 msgstr "%(count)s media items linked to the place."
+
+msgid "Vorfahrenkarte"
+msgstr "Ancestry map"
+
+msgid "Orte der Vorfahren"
+msgstr "Places of ancestors"
+
+msgid "Ereignisse dieser Person und ihrer Vorfahren, einschließlich Familienereignisse wie Heiraten. Mehrere Ereignisse derselben Person am selben Ort zählen nur einmal."
+msgstr "Events of this person and their ancestors, including family events such as marriages. Multiple events of the same person at the same place are counted only once."
+
+msgid "Für diese Person und ihre Vorfahren sind noch keine Ortskoordinaten hinterlegt."
+msgstr "No place coordinates are recorded yet for this person and their ancestors."
+
+msgid "Personen an diesem Ort"
+msgstr "People at this place"

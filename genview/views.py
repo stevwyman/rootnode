@@ -97,6 +97,7 @@ from .gov import (
     search_places,
 )
 from .utils import get_similar_place_clusters, merge_multiple_places, geocode_place, build_flat_family_tree, generate_thumbnail_for_instance
+from .ancestor_map import build_ancestor_map_locations
 
 
 def home(request):
@@ -1218,6 +1219,7 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
         if target_node is None:
             ctx["tree_data"] = []
             ctx["lifecycle_stations"] = []
+            ctx["ancestor_map_locations"] = []
             return ctx
 
         target_node["marriages"] = []
@@ -1295,6 +1297,9 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
 
         lifecycle_stations.sort(key=lambda s: s.pop("_sort", None) or date.min)
         ctx["lifecycle_stations"] = lifecycle_stations
+        ctx["ancestor_map_locations"] = build_ancestor_map_locations(
+            person, tree_id, apply_privacy
+        )
         story_mentions_for_context(ctx, person)
 
         return ctx

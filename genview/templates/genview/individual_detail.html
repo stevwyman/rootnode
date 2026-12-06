@@ -9,6 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/d3-dtree@2.4.1/dist/dTree.min.js"></script>
 
     <script src="{% static 'js/leaflet.js' %}"></script>
+    <script src="{% static 'js/leaflet.markercluster.js' %}"></script>
 
     <script src="{% static 'js/d3.v.5.13.min.js' %}"></script>
 
@@ -59,6 +60,9 @@
     </style>
 
     <link rel="stylesheet" href="{% static 'css/leaflet.css' %}">
+    <link rel="stylesheet" href="{% static 'css/MarkerCluster.css' %}">
+    <link rel="stylesheet" href="{% static 'css/MarkerCluster.Default.css' %}">
+    <link rel="stylesheet" href="{% static 'css/ancestor-map.css' %}">
 {% endblock%}
 
 {% block content %}
@@ -311,6 +315,11 @@
                     <li class="nav-item" role="presentation">
                         <button class="nav-link" id="map-tab" data-bs-toggle="tab" data-bs-target="#map-pane" type="button" role="tab">
                             🗺️ Lebensstationen
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="ancestor-map-tab" data-bs-toggle="tab" data-bs-target="#ancestor-map-pane" type="button" role="tab">
+                            🗺️ {% trans "Vorfahrenkarte" %}
                         </button>
                     </li>
                     {% if user.is_authenticated %}
@@ -825,6 +834,14 @@
                         <div id="lifecycle-map" class="rounded border shadow-sm" style="height: 450px; width: 100%;"></div>
                     </div>
 
+                    <div class="tab-pane fade" id="ancestor-map-pane" role="tabpanel" aria-labelledby="ancestor-map-tab">
+                        <h5 class="mb-2">{% trans "Orte der Vorfahren" %}</h5>
+                        <p class="text-muted small mb-3">
+                            {% trans "Ereignisse dieser Person und ihrer Vorfahren, einschließlich Familienereignisse wie Heiraten. Mehrere Ereignisse derselben Person am selben Ort zählen nur einmal." %}
+                        </p>
+                        <div id="ancestor-map" class="rounded border shadow-sm" style="height: 520px; width: 100%;"></div>
+                    </div>
+
                     {% if user.is_authenticated %}
                     <div class="tab-pane fade" id="dtree-pane" role="tabpanel" aria-labelledby="dtree-tab">
                         <h5 class="mb-3">Interaktiver Familienstammbaum</h5>
@@ -1136,5 +1153,6 @@
 {% block extra_js %}
     {{ tree_data|json_script:"tree-data" }}
     {{ lifecycle_stations|json_script:"lifecycle-stations" }}
+    {{ ancestor_map_locations|json_script:"ancestor-map-locations" }}
     {% include "genview/_individual_detail_scripts.html" %}
 {% endblock %}
