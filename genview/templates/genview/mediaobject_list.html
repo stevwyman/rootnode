@@ -1,5 +1,5 @@
 {% extends "genview/base.html" %}
-{% load static ui_tags %}
+{% load static i18n ui_tags %}
 
 {% block title %}Medien-Galerie{% endblock %}
 
@@ -27,7 +27,7 @@
                 <input type="hidden" name="sort" value="{{ current_sort }}">
                 <input type="hidden" name="dir" value="{{ current_dir }}">
 
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <div class="input-group">
                         <span class="input-group-text">🔍</span>
                         <input type="text" name="q" class="form-control" placeholder="Titel, Beschriebung ..." value="{{ current_search }}">
@@ -45,7 +45,7 @@
                     </select>
                 </div>
 
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <select name="faces" class="form-select" title="Gesichts-Zuordnung">
                         <option value="">Alle Gesichter</option>
                         <option value="unlinked" {% if current_filter_faces == "unlinked" %}selected{% endif %}>
@@ -55,6 +55,15 @@
                 </div>
 
                 <div class="col-md-3">
+                    <select name="links" class="form-select" title="{% trans 'Verknüpfung mit anderen Objekten' %}">
+                        <option value="">{% trans "Alle Verknüpfungen" %}</option>
+                        <option value="unlinked" {% if current_filter_links == "unlinked" %}selected{% endif %}>
+                            {% trans "Ohne Verknüpfung" %}
+                        </option>
+                    </select>
+                </div>
+
+                <div class="col-md-2">
                     <button type="submit" class="btn btn-primary">Suchen & Filtern</button>
                     <a href="?" class="btn btn-outline-secondary">Zurücksetzen</a>
                 </div>
@@ -67,11 +76,11 @@
     <div class="d-flex gap-3 mb-3 small text-muted">
         <strong>Sortieren nach:</strong>
         
-        <a href="?q={{ current_search }}&category={{ current_filter_category }}&faces={{ current_filter_faces }}&sort=title&dir={% if current_sort == 'title' and current_dir == 'asc' %}desc{% else %}asc{% endif %}" class="text-decoration-none {% if current_sort == 'title' %}fw-bold text-primary{% else %}text-muted{% endif %}">
+        <a href="?q={{ current_search }}&category={{ current_filter_category }}&faces={{ current_filter_faces }}&links={{ current_filter_links }}&sort=title&dir={% if current_sort == 'title' and current_dir == 'asc' %}desc{% else %}asc{% endif %}" class="text-decoration-none {% if current_sort == 'title' %}fw-bold text-primary{% else %}text-muted{% endif %}">
             Titel {% if current_sort == 'title' %}{% if current_dir == 'asc' %}↑{% else %}↓{% endif %}{% endif %}
         </a>
 
-        <a href="?q={{ current_search }}&category={{ current_filter_category }}&faces={{ current_filter_faces }}&sort=category&dir={% if current_sort == 'category' and current_dir == 'asc' %}desc{% else %}asc{% endif %}" class="text-decoration-none {% if current_sort == 'category' %}fw-bold text-primary{% else %}text-muted{% endif %}">
+        <a href="?q={{ current_search }}&category={{ current_filter_category }}&faces={{ current_filter_faces }}&links={{ current_filter_links }}&sort=category&dir={% if current_sort == 'category' and current_dir == 'asc' %}desc{% else %}asc{% endif %}" class="text-decoration-none {% if current_sort == 'category' %}fw-bold text-primary{% else %}text-muted{% endif %}">
             Kategorie {% if current_sort == 'category' %}{% if current_dir == 'asc' %}↑{% else %}↓{% endif %}{% endif %}
         </a>
     </div>

@@ -14,7 +14,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Subquery, OuterRef, Prefetch, Value, IntegerField
+from django.db.models import Count, Exists, Subquery, OuterRef, Prefetch, Value, IntegerField
 from django.db.models import Q, F
 from django.db.models.functions import Coalesce
 from django.forms import modelformset_factory
@@ -2637,6 +2637,38 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
         faces_filter = self.request.GET.get("faces", "").strip()
         if faces_filter == "unlinked":
             qs = qs.filter(facetags__individual__isnull=True).distinct()
+
+        # 3b. Optional: Medien ohne Verknüpfung zu Person, Familie, Ereignis, Ort, Quelle
+        links_filter = self.request.GET.get("links", "").strip()
+        if links_filter == "unlinked":
+            media_pk = OuterRef("pk")
+            qs = qs.filter(
+                ~Exists(
+                    MediaObject.individuals.through.objects.filter(
+                        mediaobject_id=media_pk
+                    )
+                ),
+                ~Exists(
+                    MediaObject.families.through.objects.filter(
+                        mediaobject_id=media_pk
+                    )
+                ),
+                ~Exists(
+                    MediaObject.events.through.objects.filter(
+                        mediaobject_id=media_pk
+                    )
+                ),
+                ~Exists(
+                    MediaObject.places.through.objects.filter(
+                        mediaobject_id=media_pk
+                    )
+                ),
+                ~Exists(
+                    MediaObject.sources.through.objects.filter(
+                        mediaobject_id=media_pk
+                    )
+                ),
+            )
         
         # 4. Die Sortierung aus dem Mixin anwenden
         qs = qs.order_by(self.get_ordering())
@@ -2693,6 +2725,7 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
         # Damit das Dropdown im Template die echten Kategorien kennt (Foto, Dokument)
         context['category_choices'] = MediaObject.Category.choices
         context['current_filter_faces'] = self.request.GET.get('faces', '')
+        context['current_filter_links'] = self.request.GET.get('links', '')
         
         return context
 

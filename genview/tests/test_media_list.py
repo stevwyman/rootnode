@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from genview.models import Event, EventType, Family, Individual, MediaObject, Tree, TreeMembership
+from genview.models import Event, EventType, Family, Individual, MediaObject, Place, Source, Tree, TreeMembership
 
 
 class MediaObjectListRelationsTests(TestCase):
@@ -84,3 +84,37 @@ class MediaObjectListRelationsTests(TestCase):
         self.media.events.add(*extra)
         response = self.client.get(self.url)
         self.assertContains(response, "weitere")
+
+    def test_unlinked_filter_shows_only_media_without_entities(self):
+        orphan = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Verwaiste Datei",
+            category=MediaObject.Category.PHOTO,
+            file=SimpleUploadedFile("orphan.jpg", b"jpeg", content_type="image/jpeg"),
+        )
+        place_only = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Nur Ort",
+            category=MediaObject.Category.PHOTO,
+            file=SimpleUploadedFile("place.jpg", b"jpeg", content_type="image/jpeg"),
+        )
+        place_only.places.add(
+            Place.objects.create(gedcom_tree=self.tree, name="Herford")
+        )
+        source_only = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Nur Quelle",
+            category=MediaObject.Category.DOCUMENT,
+            file=SimpleUploadedFile("source.pdf", b"pdf", content_type="application/pdf"),
+        )
+        source_only.sources.add(
+            Source.objects.create(gedcom_tree=self.tree, title="Kirchenbuch")
+        )
+
+        response = self.client.get(self.url, {"links": "unlinked"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ohne Verknüpfung")
+        self.assertContains(response, orphan.title)
+        self.assertNotContains(response, "Taufschein Max")
+        self.assertNotContains(response, "Nur Ort")
+        self.assertNotContains(response, "Nur Quelle")

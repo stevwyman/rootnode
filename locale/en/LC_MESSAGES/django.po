@@ -1172,3 +1172,12 @@ msgstr "No place coordinates are recorded yet for this person and their ancestor
 
 msgid "Personen an diesem Ort"
 msgstr "People at this place"
+
+msgid "Verknüpfung mit anderen Objekten"
+msgstr "Links to other records"
+
+msgid "Alle Verknüpfungen"
+msgstr "All links"
+
+msgid "Ohne Verknüpfung"
+msgstr "Unlinked"

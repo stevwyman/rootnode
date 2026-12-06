@@ -283,6 +283,21 @@ h3,
   --bs-btn-disabled-border-color: var(--sw-cyan);
 }
 
+[data-bs-theme="dark"] .btn-outline-secondary {
+  --bs-btn-color: #b8e3f2;
+  --bs-btn-border-color: #7ec8e3;
+  --bs-btn-hover-color: #012b46;
+  --bs-btn-hover-bg: #b8e3f2;
+  --bs-btn-hover-border-color: #b8e3f2;
+  --bs-btn-active-color: #012b46;
+  --bs-btn-active-bg: var(--sw-cyan);
+  --bs-btn-active-border-color: var(--sw-cyan);
+  --bs-btn-disabled-color: #b8e3f2;
+  --bs-btn-disabled-border-color: #7ec8e3;
+  color: #b8e3f2;
+  border-color: #7ec8e3;
+}
+
 .btn-info {
   --bs-btn-color: #fff;
   --bs-btn-bg: var(--sw-cyan);

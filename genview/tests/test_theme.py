@@ -91,3 +91,5 @@ class ColorSchemeSwitcherTests(TestCase):
         self.assertIn("--bs-card-bg: var(--sw-nav-bg)", css)
         self.assertNotIn("--bs-card-bg: #fff", css)
         self.assertIn("background-color: var(--bs-body-bg) !important", css)
+        self.assertIn('[data-bs-theme="dark"] .btn-outline-secondary', css)
+        self.assertIn("#b8e3f2", css)
