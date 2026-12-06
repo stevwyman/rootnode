@@ -1,10 +1,11 @@
 from datetime import date
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from genview.models import Event, EventType, Individual, Tree
+from genview.models import Event, EventType, Individual, MediaObject, Tree
 from stories.mentions import extract_mention_ids, render_story_body
 from stories.models import StoryPage
 
@@ -44,6 +45,32 @@ class MentionParseTests(TestCase):
         self.assertIn("WHERE id = 1", html)
         self.assertNotIn("<script>", html)
 
+    def test_markdown_table_is_rendered(self):
+        tree = Tree.objects.create(name="Tables")
+        html = render_story_body(
+            "| Ort | Jahr |\n| --- | --- |\n| Crediton | 1851 |\n",
+            tree_id=tree.pk,
+            apply_privacy=False,
+        ).html
+        self.assertIn("<table", html)
+        self.assertIn("Crediton", html)
+        self.assertIn("1851", html)
+        self.assertIn("table-sm", html)
+
+    def test_headings_get_anchors_and_toc_entries(self):
+        tree = Tree.objects.create(name="Headings")
+        rendered = render_story_body(
+            "## Auswanderung\n\nText\n\n### Die Überfahrt\n\nMehr",
+            tree_id=tree.pk,
+            apply_privacy=False,
+        )
+        self.assertEqual(
+            [(row["level"], row["text"]) for row in rendered.headings],
+            [(2, "Auswanderung"), (3, "Die Überfahrt")],
+        )
+        self.assertIn('id="auswanderung"', rendered.html)
+        self.assertTrue(any(row["id"] == "auswanderung" for row in rendered.headings))
+
 
 class MentionPrivacyTests(TestCase):
     def setUp(self):
@@ -81,6 +108,115 @@ class MentionPrivacyTests(TestCase):
         )
         self.assertNotIn("href=", rendered.html)
         self.assertIn("Ghost", rendered.html)
+
+
+class StoryPageAndMediaLinkTests(TestCase):
+    def setUp(self):
+        self.tree = Tree.objects.create(name="CMS Links")
+        self.published = StoryPage.objects.create(
+            gedcom_tree=self.tree,
+            title="Zielseite",
+            status=StoryPage.Status.PUBLISHED,
+            body="Ziel",
+        )
+        self.draft = StoryPage.objects.create(
+            gedcom_tree=self.tree,
+            title="Nur intern",
+            status=StoryPage.Status.DRAFT,
+            body="Entwurf",
+        )
+
+    def test_page_link_resolves_for_published_story(self):
+        html = render_story_body(
+            f"Siehe [Kapitel](page:{self.published.pk}).",
+            tree_id=self.tree.pk,
+            apply_privacy=False,
+        ).html
+        self.assertIn(self.published.get_absolute_url(), html)
+        self.assertIn("story-mention-page", html)
+
+    def test_draft_page_link_is_plain_for_readers(self):
+        html = render_story_body(
+            f"[Geheim](page:{self.draft.pk})",
+            tree_id=self.tree.pk,
+            apply_privacy=True,
+            can_edit=False,
+        ).html
+        self.assertNotIn(self.draft.get_absolute_url(), html)
+        self.assertIn("Geheim", html)
+
+    def test_editor_can_follow_draft_page_link(self):
+        html = render_story_body(
+            f"[Geheim](page:{self.draft.pk})",
+            tree_id=self.tree.pk,
+            apply_privacy=False,
+            can_edit=True,
+        ).html
+        self.assertIn(self.draft.get_absolute_url(), html)
+
+
+@override_settings(MEDIA_ROOT="/tmp/rootnode_test_media")
+class StoryMediaEmbedTests(TestCase):
+    def setUp(self):
+        self.tree = Tree.objects.create(name="Media Embeds")
+        self.photo = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Haus",
+            category=MediaObject.Category.PHOTO,
+            file=SimpleUploadedFile("house.jpg", b"jpeg", content_type="image/jpeg"),
+        )
+        self.pdf = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Urkunde",
+            category=MediaObject.Category.DOCUMENT,
+            file=SimpleUploadedFile("deed.pdf", b"pdf", content_type="application/pdf"),
+        )
+
+    def test_image_markdown_becomes_img(self):
+        html = render_story_body(
+            f"![Haus in Crediton](media:{self.photo.pk})",
+            tree_id=self.tree.pk,
+            apply_privacy=False,
+        ).html
+        self.assertIn("<img", html)
+        self.assertIn("story-media", html)
+        self.assertIn(
+            reverse(
+                "genview:media-file",
+                kwargs={"tree_id": self.tree.pk, "pk": self.photo.pk},
+            ),
+            html,
+        )
+
+    def test_document_markdown_becomes_link(self):
+        html = render_story_body(
+            f"![Urkunde](media:{self.pdf.pk})",
+            tree_id=self.tree.pk,
+            apply_privacy=False,
+        ).html
+        self.assertNotIn("<img", html)
+        self.assertIn(self.pdf.get_absolute_url(), html)
+        self.assertIn("Urkunde", html)
+
+    def test_media_mention_link_points_at_detail(self):
+        html = render_story_body(
+            f"[Urkunde](media:{self.pdf.pk})",
+            tree_id=self.tree.pk,
+            apply_privacy=False,
+        ).html
+        self.assertIn(self.pdf.get_absolute_url(), html)
+        self.assertIn("story-mention-media", html)
+
+    def test_private_image_is_redacted_for_guests(self):
+        self.photo.is_private = True
+        self.photo.save(update_fields=["is_private"])
+        html = render_story_body(
+            f"![Haus](media:{self.photo.pk})",
+            tree_id=self.tree.pk,
+            apply_privacy=True,
+        ).html
+        self.assertNotIn("<img", html)
+        self.assertIn("vertraulich", html)
 
 
 class MentionSyncTests(TestCase):

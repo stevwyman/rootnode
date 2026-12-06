@@ -1018,8 +1018,8 @@ msgstr "Parent page"
 msgid "— oberste Ebene —"
 msgstr "— top level —"
 
-msgid "Markdown. Codeblock mit fester Schrift: drei Backticks vor und nach dem Text. Verknüpfungen: [Anna Schmidt](person:12), [Familie Wyman](family:3), [Crediton](place:9)."
-msgstr "Markdown. Fixed-width code block: three backticks before and after the text. Links: [Anna Schmidt](person:12), [Wyman family](family:3), [Crediton](place:9)."
+msgid "Markdown, inklusive Tabellen. Codeblock: drei Backticks vor und nach dem Text. Verknüpfungen: [Anna Schmidt](person:12), [Familie Wyman](family:3), [Crediton](place:9), [Kapitel](page:4). Bilder: ![Haus](media:8)."
+msgstr "Markdown, including tables. Code block: three backticks before and after the text. Links: [Anna Schmidt](person:12), [Wyman family](family:3), [Crediton](place:9), [Chapter](page:4). Images: ![House](media:8)."
 
 msgid "Geschichte"
 msgstr "Story"
@@ -1181,3 +1181,21 @@ msgstr "All links"
 
 msgid "Ohne Verknüpfung"
 msgstr "Unlinked"
+
+msgid "Unterseiten"
+msgstr "Subpages"
+
+msgid "Auf dieser Seite"
+msgstr "On this page"
+
+msgid "CMS-Seite"
+msgstr "CMS page"
+
+msgid "Seite suchen…"
+msgstr "Search pages…"
+
+msgid "Medium suchen…"
+msgstr "Search media…"
+
+msgid "Medium"
+msgstr "Media"

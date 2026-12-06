@@ -122,6 +122,69 @@ class StoryAccessTests(TestCase):
         self.assertEqual(self.client.get(self.index_url).status_code, 404)
         self.assertEqual(self.client.get(self.published_url).status_code, 404)
 
+    def test_reader_lists_subpages_and_heading_toc(self):
+        child = StoryPage.objects.create(
+            gedcom_tree=self.tree,
+            parent=self.published,
+            title="Die Ankunft",
+            status=StoryPage.Status.PUBLISHED,
+            body="Kind",
+        )
+        StoryPage.objects.create(
+            gedcom_tree=self.tree,
+            parent=self.published,
+            title="Nur intern",
+            status=StoryPage.Status.DRAFT,
+            body="Entwurf",
+        )
+        self.published.body = "## Auswanderung\n\nText\n\n### Die Überfahrt\n"
+        self.published.save(update_fields=["body"])
+        self.client.login(username="story_viewer", password="password")
+        response = self.client.get(self.published_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Unterseiten")
+        self.assertContains(response, "Die Ankunft")
+        self.assertContains(
+            response,
+            reverse("stories:detail", kwargs={"tree_id": self.tree.pk, "pk": child.pk}),
+        )
+        self.assertNotContains(response, "Nur intern")
+        self.assertContains(response, "Auf dieser Seite")
+        self.assertContains(response, 'href="#auswanderung"')
+        self.assertContains(response, "Die Überfahrt")
+
+    def test_editor_form_offers_page_and_media_inserts(self):
+        self.client.login(username="story_editor", password="password")
+        response = self.client.get(
+            reverse(
+                "stories:edit",
+                kwargs={"tree_id": self.tree.pk, "pk": self.published.pk},
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "story-mention-page")
+        self.assertContains(response, "story-mention-media")
+        self.assertContains(response, reverse("stories:search", kwargs={"tree_id": self.tree.pk}))
+        self.assertContains(
+            response,
+            reverse("genview:api-search-media", kwargs={"tree_id": self.tree.pk}),
+        )
+
+    def test_page_search_api_finds_visible_stories(self):
+        self.client.login(username="story_viewer", password="password")
+        url = reverse("stories:search", kwargs={"tree_id": self.tree.pk})
+        empty = self.client.get(url, {"q": "A"})
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(empty.json()["results"], [])
+        found = self.client.get(url, {"q": "Auswan"})
+        self.assertEqual(found.status_code, 200)
+        ids = [row["id"] for row in found.json()["results"]]
+        self.assertIn(self.published.pk, ids)
+        self.assertNotIn(self.draft.pk, ids)
+        self.client.login(username="story_editor", password="password")
+        drafts = self.client.get(url, {"q": "Entwurf"})
+        self.assertIn(self.draft.pk, [row["id"] for row in drafts.json()["results"]])
+
 
 @override_settings(MEDIA_ROOT="/tmp/rootnode_test_media")
 class StoryPublicPrivacyTests(TestCase):

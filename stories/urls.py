@@ -16,6 +16,11 @@ urlpatterns = [
         name="create",
     ),
     path(
+        "tree/<int:tree_id>/stories/search/",
+        views.StoryPageSearchAPIView.as_view(),
+        name="search",
+    ),
+    path(
         "tree/<int:tree_id>/stories/<int:pk>/",
         views.StoryDetailView.as_view(),
         name="detail",

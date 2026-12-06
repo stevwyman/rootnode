@@ -34,10 +34,11 @@ class StoryPageForm(forms.ModelForm):
         }
         help_texts = {
             "body": _(
-                "Markdown. Codeblock mit fester Schrift: drei Backticks "
+                "Markdown, inklusive Tabellen. Codeblock: drei Backticks "
                 "vor und nach dem Text. Verknüpfungen: "
                 "[Anna Schmidt](person:12), [Familie Wyman](family:3), "
-                "[Crediton](place:9)."
+                "[Crediton](place:9), [Kapitel](page:4). "
+                "Bilder: ![Haus](media:8)."
             ),
         }
 

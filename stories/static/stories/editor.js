@@ -1,5 +1,19 @@
 function storyMentionLabel(text) {
-    return String(text || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+    return String(text || "")
+        .replace(/\s*\([^)]*\)\s*$/, "")
+        .replace(/\s*\[[^\]]*\]\s*$/, "")
+        .trim();
+}
+
+function storyMentionSnippet(kind, id, label, displayText) {
+    if (kind === "media") {
+        const isDocument = /\[Dokument/i.test(String(displayText || ""));
+        if (isDocument) {
+            return "[" + label + "](media:" + id + ")";
+        }
+        return "![" + label + "](media:" + id + ")";
+    }
+    return "[" + label + "](" + kind + ":" + id + ")";
 }
 
 function insertAtCursor(textarea, snippet) {
@@ -41,9 +55,24 @@ function initStoryMentionEditor(options) {
             placeholder: options.placePlaceholder,
             kind: "place",
         },
+        {
+            selector: "#story-mention-page",
+            url: options.pageUrl,
+            placeholder: options.pagePlaceholder,
+            kind: "page",
+        },
+        {
+            selector: "#story-mention-media",
+            url: options.mediaUrl,
+            placeholder: options.mediaPlaceholder,
+            kind: "media",
+        },
     ];
 
     configs.forEach(function (cfg) {
+        if (!cfg.url || !document.querySelector(cfg.selector)) {
+            return;
+        }
         initGenviewSelect2(cfg.selector, cfg.url, cfg.placeholder, { width: "100%" });
         jQuery(cfg.selector).on("select2:select", function (event) {
             const data = event.params && event.params.data;
@@ -51,7 +80,7 @@ function initStoryMentionEditor(options) {
                 return;
             }
             const label = storyMentionLabel(data.text) || data.text;
-            insertAtCursor(textarea, "[" + label + "](" + cfg.kind + ":" + data.id + ")");
+            insertAtCursor(textarea, storyMentionSnippet(cfg.kind, data.id, label, data.text));
             jQuery(this).val(null).trigger("change");
         });
     });

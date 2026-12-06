@@ -64,6 +64,14 @@
                             <label class="form-label" for="story-mention-place">{% trans "Ort" %}</label>
                             <select id="story-mention-place" class="form-select story-mention-select" data-kind="place"></select>
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="story-mention-page">{% trans "CMS-Seite" %}</label>
+                            <select id="story-mention-page" class="form-select story-mention-select" data-kind="page"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="story-mention-media">{% trans "Medium" %}</label>
+                            <select id="story-mention-media" class="form-select story-mention-select" data-kind="media"></select>
+                        </div>
                     </div>
                     <p class="form-text mb-0 mt-3">{{ form.body.help_text }}</p>
                 </div>
@@ -95,9 +103,13 @@ jQuery(document).ready(function ($) {
         personUrl: "{% url 'genview:api-search-individuals' tree_id=tree_id %}",
         familyUrl: "{% url 'genview:api-search-families' tree_id=tree_id %}",
         placeUrl: "{% url 'genview:api-search-places' tree_id=tree_id %}",
+        pageUrl: "{% url 'stories:search' tree_id=tree_id %}",
+        mediaUrl: "{% url 'genview:api-search-media' tree_id=tree_id %}",
         personPlaceholder: "{% trans 'Person suchen…' %}",
         familyPlaceholder: "{% trans 'Familie suchen…' %}",
-        placePlaceholder: "{% trans 'Ort suchen…' %}"
+        placePlaceholder: "{% trans 'Ort suchen…' %}",
+        pagePlaceholder: "{% trans 'Seite suchen…' %}",
+        mediaPlaceholder: "{% trans 'Medium suchen…' %}"
     });
 });
 </script>

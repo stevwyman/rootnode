@@ -41,6 +41,17 @@ def story_nav_tree(pages, current_pk=None) -> list[dict]:
     return walk(None)
 
 
+def visible_child_pages(parent, pages) -> list:
+    """Visible direct children of *parent*, in nav order."""
+    children = [page for page in pages if page.parent_id == parent.pk]
+
+    def sibling_key(page):
+        order = page.sort_order if page.sort_order is not None else 0
+        return (order, (page.title or "").casefold(), page.pk)
+
+    return sorted(children, key=sibling_key)
+
+
 def pages_mentioning(obj, *, can_edit: bool) -> list[StoryPage]:
     if obj is None:
         return []
