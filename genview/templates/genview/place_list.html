@@ -44,9 +44,23 @@
                 <table class="table table-hover table-striped mb-0 align-middle">
                     <thead class="table-primary">
                         <tr>
-                            <th>Ortsname</th>
+                            <th>
+                                <a href="?sort=name&dir={% if current_sort == 'name' and current_dir == 'asc' %}desc{% else %}asc{% endif %}&q={{ current_search }}" class="text-decoration-none text-dark d-block">
+                                    Ortsname
+                                    {% if current_sort == 'name' %}
+                                        {% if current_dir == 'asc' %}🔼{% else %}🔽{% endif %}
+                                    {% endif %}
+                                </a>
+                            </th>
                             <th>Koordinaten</th>
-                            <th class="text-center">Ereignisse</th>
+                            <th class="text-center">
+                                <a href="?sort=event_count&dir={% if current_sort == 'event_count' and current_dir == 'desc' %}asc{% else %}desc{% endif %}&q={{ current_search }}" class="text-decoration-none text-dark d-block">
+                                    Ereignisse
+                                    {% if current_sort == 'event_count' %}
+                                        {% if current_dir == 'asc' %}🔼{% else %}🔽{% endif %}
+                                    {% endif %}
+                                </a>
+                            </th>
                             {% if can_edit %}
                             <th class="text-end">Aktionen</th>
                             {% endif %}

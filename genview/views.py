@@ -3207,7 +3207,7 @@ class PlaceListView(TreeAccessMixin, SortableListViewMixin, FilterableListViewMi
     paginate_by = 50
 
     # --- Sorting---
-    sortable_fields = ['name']
+    sortable_fields = ['name', 'event_count']
     default_sort_field = 'name'
     default_sort_dir = 'asc'
 
@@ -3228,10 +3228,11 @@ class PlaceListView(TreeAccessMixin, SortableListViewMixin, FilterableListViewMi
         if filters:
             qs = qs.filter(filters)
 
-        # 3. Sortierung aus dem Mixin anwenden (nutzt nun unser annotiertes 'person_sort')
         ordering = self.get_ordering()
-        if ordering:
-            qs = qs.order_by(ordering)
+        if ordering in ("event_count", "-event_count"):
+            qs = qs.order_by(ordering, "name", "pk")
+        elif ordering:
+            qs = qs.order_by(ordering, "pk")
 
         return qs
     
