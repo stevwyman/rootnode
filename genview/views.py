@@ -1024,6 +1024,40 @@ def _visible_media_qs(qs, apply_privacy, tree_id):
     return apply_privacy_to_media_qs(qs, apply_privacy, tree_id)
 
 
+def _event_date_subquery(*, individual_outer=None, family_outer=None, tag: str):
+    qs = Event.objects.filter(event_type__tag=tag)
+    if individual_outer is not None:
+        qs = qs.filter(individual_id=OuterRef(individual_outer))
+    if family_outer is not None:
+        qs = qs.filter(family_id=OuterRef(family_outer))
+    return Subquery(
+        qs.order_by(F("parsed_date").asc(nulls_last=True)).values("parsed_date")[:1]
+    )
+
+
+def people_ordered_by_birth(qs):
+    return qs.annotate(
+        sort_birth=_event_date_subquery(individual_outer="pk", tag="BIRT")
+    ).order_by(F("sort_birth").asc(nulls_last=True), "pk")
+
+
+def families_ordered_by_marriage(qs):
+    return qs.annotate(
+        sort_marriage=_event_date_subquery(family_outer="pk", tag="MARR")
+    ).order_by(F("sort_marriage").asc(nulls_last=True), "pk")
+
+
+def _child_links_by_birth():
+    return (
+        ChildFamilyLink.objects.select_related("child")
+        .annotate(
+            sort_birth=_event_date_subquery(individual_outer="child_id", tag="BIRT")
+        )
+        .order_by(F("sort_birth").asc(nulls_last=True), "pk")
+        .prefetch_related("child__media_objects", "child__events__event_type")
+    )
+
+
 class IndividualDetailView(TreeAccessMixin, DetailView):
     model = Individual
     template_name = "genview/individual_detail.html"
@@ -1109,10 +1143,29 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
             ]
         ctx["children_links"] = children_links
 
-        siblings = list(person.siblings)
+        siblings = list(
+            people_ordered_by_birth(person.siblings).prefetch_related(
+                "media_objects", "events__event_type"
+            )
+        )
         if apply_privacy:
             siblings = [s for s in siblings if not s.is_confidential]
         ctx["visible_siblings"] = siblings
+
+        spousal_families = list(
+            families_ordered_by_marriage(
+                Family.objects.filter(Q(husband=person) | Q(wife=person))
+            )
+            .select_related("husband", "wife")
+            .prefetch_related(
+                Prefetch("children", queryset=_child_links_by_birth()),
+                "husband__media_objects",
+                "wife__media_objects",
+                "husband__events__event_type",
+                "wife__events__event_type",
+            )
+        )
+        ctx["spousal_families"] = spousal_families
 
         # -------------------------------------------------------------
         # 3️⃣ Eltern-Familien
@@ -1212,9 +1265,7 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
         # -------------------------------------------------------------
         tree_data = []
         parent_link = person.parental_families.first()
-        spouse_families = list(person.families_as_husband.all()) + list(
-            person.families_as_wife.all()
-        )
+        spouse_families = ctx["spousal_families"]
         target_node = _dtree_format_person(person, tree_id, apply_privacy)
         if target_node is None:
             ctx["tree_data"] = []
