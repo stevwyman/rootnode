@@ -21,6 +21,7 @@
 
 .story-article {
   padding: 1.25rem 1.5rem 2rem;
+  min-width: 0;
 }
 
 .story-article h1 {
@@ -29,7 +30,8 @@
 
 .story-body {
   line-height: 1.65;
-  max-width: 46rem;
+  width: 100%;
+  max-width: none;
 }
 
 .story-body h2,
@@ -101,6 +103,18 @@
 }
 
 @media (min-width: 992px) {
+  .story-reader-grid.row {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr) 18rem;
+  }
+
+  .story-reader-grid > .story-toc,
+  .story-reader-grid > .story-article,
+  .story-reader-grid > .story-rail {
+    width: auto;
+    max-width: none;
+  }
+
   .story-page-toc {
     position: sticky;
     top: 0.75rem;

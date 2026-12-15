@@ -39,7 +39,7 @@
     </div>
 
     <div class="row g-0 story-reader-grid">
-        <nav class="col-lg-2 story-toc" aria-label="{% trans 'In diesem Baum' %}">
+        <nav class="col-12 story-toc" aria-label="{% trans 'In diesem Baum' %}">
             <p class="story-rail-kicker">{% trans "In diesem Baum" %}</p>
             {% if story_nav %}
                 <ul class="story-toc-list story-toc-root">
@@ -50,7 +50,7 @@
             {% endif %}
         </nav>
 
-        <article class="col-lg-7 story-article">
+        <article class="col-12 story-article">
             {% if story_page %}
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                     <h1 class="mb-0">{{ story_page.title }}</h1>
@@ -107,7 +107,7 @@
             {% endif %}
         </article>
 
-        <aside class="col-lg-3 story-rail" aria-label="{% trans 'Auf dieser Seite' %}">
+        <aside class="col-12 story-rail" aria-label="{% trans 'Auf dieser Seite' %}">
             {% if story_page %}
                 {% if story_headings %}
                     <nav class="story-page-toc" aria-label="{% trans 'Auf dieser Seite' %}">
