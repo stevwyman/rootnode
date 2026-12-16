@@ -1,8 +1,11 @@
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import User
+from django.contrib.sessions.backends.db import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from genview.gedcom_export import (
@@ -11,6 +14,7 @@ from genview.gedcom_export import (
     collect_descendant_ids,
 )
 from genview.gedcom_match import MatchPerson, score_pair, suggest_for_incoming
+from genview.gedcom_merge import clear_merge_payload, load_merge_payload, store_merge_payload
 from genview.gedcom_text import payload_from_bytes
 from genview.models import ChildFamilyLink, Event, EventType, Family, Individual, Tree, TreeMembership
 
@@ -54,6 +58,53 @@ SAMPLE_GEDCOM = """0 HEAD
 1 CHIL @I2@
 0 TRLR
 """
+
+
+class _MergeRequest:
+    def __init__(self):
+        self.session = SessionStore()
+
+
+class GedcomMergeStorageTests(TestCase):
+    def setUp(self):
+        self.tree = Tree.objects.create(name="Private Merge Storage")
+
+    def test_payload_is_private_and_removed_when_expired(self):
+        with TemporaryDirectory() as temp_dir, override_settings(
+            GEDCOM_MERGE_TEMP_DIR=Path(temp_dir),
+            GEDCOM_MERGE_PAYLOAD_MAX_AGE_SECONDS=60,
+        ):
+            request = _MergeRequest()
+            payload = {"individuals": [{"xref": "@I1@"}], "families": []}
+            store_merge_payload(request, self.tree, payload, "people.ged")
+
+            metadata = request.session["gedcom_merge_%s" % self.tree.pk]
+            path = Path(metadata["path"])
+            self.assertTrue(path.is_file())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(load_merge_payload(request, self.tree)[0], payload)
+
+            metadata["created_at"] = 0
+            request.session["gedcom_merge_%s" % self.tree.pk] = metadata
+            self.assertIsNone(load_merge_payload(request, self.tree))
+            self.assertFalse(path.exists())
+
+    def test_cleanup_never_removes_a_path_outside_the_private_directory(self):
+        with TemporaryDirectory() as temp_dir, override_settings(
+            GEDCOM_MERGE_TEMP_DIR=Path(temp_dir),
+        ):
+            request = _MergeRequest()
+            external = Path(temp_dir).parent / "unrelated-merge-data.json"
+            external.write_text("keep", encoding="utf-8")
+            request.session["gedcom_merge_%s" % self.tree.pk] = {
+                "path": str(external),
+                "tree_id": self.tree.pk,
+            }
+
+            clear_merge_payload(request, self.tree.pk)
+            self.assertTrue(external.exists())
+            external.unlink()
 
 
 class GedcomParseTests(TestCase):

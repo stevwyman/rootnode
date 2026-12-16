@@ -12,7 +12,7 @@ from django.utils.translation import gettext as _
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import redirect_to_login
 from django.contrib.auth.models import User
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, Subquery, OuterRef, Prefetch, Value, IntegerField
 from django.db.models import Q, F
@@ -67,6 +67,7 @@ from .forms import (
     SourceQuickCreateForm,
     PlaceForm,
     AppSettingsForm,
+    validate_media_upload,
 )
 from core.features import FEATURE_COLORIZE, FEATURE_FACE_RECOGNITION, FEATURE_OCR, FEATURE_TREE_QUERY, feature_enabled
 from stories.services import story_mentions_for_context
@@ -3164,22 +3165,16 @@ class BulkMediaUploadView(LoginRequiredMixin, TreeAdminAccessMixin, TemplateView
         matched_count = 0
         unmatched_count = 0
 
-        allowed_ext = MediaObjectForm.ALLOWED_EXTENSIONS
-        max_bytes = MediaObjectForm.MAX_UPLOAD_BYTES
-
         for uploaded_file in files:
-            filename = uploaded_file.name
-            ext = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in filename else ""
-            if ext not in allowed_ext:
-                unmatched_count += 1
-                continue
-            if getattr(uploaded_file, "size", 0) > max_bytes:
+            try:
+                validate_media_upload(uploaded_file)
+            except ValidationError:
                 unmatched_count += 1
                 continue
 
             # Exact basename match only (avoid photo.jpg matching old_photo.jpg).
             from pathlib import PurePath
-            basename = PurePath(filename).name
+            basename = PurePath(uploaded_file.name).name
             media_objs = MediaObject.objects.filter(
                 gedcom_tree_id=tree_id,
                 file="",

@@ -122,8 +122,13 @@ MIDDLEWARE = [
 if DEBUG:
     MIDDLEWARE.append("debug_toolbar.middleware.DebugToolbarMiddleware")
 
-# Schalte die automatische Anlage nur in den gewünschten Umgebungen an:
-CREATE_SUPERUSER_ON_STARTUP = True   # z. B. in dev-settings.py
+# Never create an administrator implicitly.  Local development can opt in with
+# CREATE_SUPERUSER_ON_STARTUP=true and must provide all credentials explicitly.
+CREATE_SUPERUSER_ON_STARTUP = os.getenv("CREATE_SUPERUSER_ON_STARTUP", "False").lower() in (
+    "1",
+    "true",
+    "yes",
+)
 
 ROOT_URLCONF = 'rootnode.urls'
 
@@ -156,6 +161,11 @@ if os.path.exists('/data/genview'):
 else:
     # Safe fallback for local development outside of Docker
     GENVIEW = BASE_DIR
+
+# Pending GEDCOM merges contain sensitive family data.  Keep them in an
+# application-owned directory rather than the shared system temporary folder.
+GEDCOM_MERGE_TEMP_DIR = GENVIEW / "private" / "gedcom-merges"
+GEDCOM_MERGE_PAYLOAD_MAX_AGE_SECONDS = 60 * 60 * 24
 
 DATABASES = {
     'default': {

@@ -8,6 +8,66 @@ from .models import Individual, Family, ChildFamilyLink, Event, EventType, Entit
 from core.models import AppSettings
 
 
+ALLOWED_MEDIA_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"}
+MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_IMAGE_EDGE = 10_000
+MAX_PDF_PAGES = 1_000
+
+
+def validate_media_upload(uploaded_file):
+    """Validate an uploaded image/PDF and leave its stream ready to save."""
+    if not uploaded_file:
+        return uploaded_file
+
+    name = getattr(uploaded_file, "name", "") or ""
+    ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
+    if ext not in ALLOWED_MEDIA_EXTENSIONS:
+        raise forms.ValidationError(
+            _("Nur Bilder (JPG, PNG, GIF, WEBP) oder PDF sind erlaubt.")
+        )
+    if getattr(uploaded_file, "size", 0) > MAX_MEDIA_UPLOAD_BYTES:
+        raise forms.ValidationError(_("Datei ist zu groß (max. 20 MiB)."))
+
+    initial_position = uploaded_file.tell() if hasattr(uploaded_file, "tell") else None
+    try:
+        if ext == ".pdf":
+            import fitz
+
+            document = fitz.open(stream=uploaded_file.read(), filetype="pdf")
+            try:
+                if not document.is_pdf or document.page_count > MAX_PDF_PAGES:
+                    raise forms.ValidationError(_("PDF ist ungültig oder zu umfangreich."))
+            finally:
+                document.close()
+        else:
+            from PIL import Image
+
+            # Verify the encoded content first, then reopen it for dimensions.
+            with Image.open(uploaded_file) as image:
+                image.verify()
+            if hasattr(uploaded_file, "seek"):
+                uploaded_file.seek(initial_position or 0)
+            with Image.open(uploaded_file) as image:
+                width, height = image.size
+            if width > MAX_IMAGE_EDGE or height > MAX_IMAGE_EDGE:
+                raise forms.ValidationError(
+                    _("Bildabmessungen sind zu groß (max. %(max)s px Kantenlänge).")
+                    % {"max": MAX_IMAGE_EDGE}
+                )
+            if width * height > MAX_IMAGE_PIXELS:
+                raise forms.ValidationError(_("Bild hat zu viele Pixel."))
+    except forms.ValidationError:
+        raise
+    except Exception:
+        label = _("PDF") if ext == ".pdf" else _("Bild")
+        raise forms.ValidationError(_("Datei ist kein gültiges %(label)s.") % {"label": label})
+    finally:
+        if initial_position is not None and hasattr(uploaded_file, "seek"):
+            uploaded_file.seek(initial_position)
+    return uploaded_file
+
+
 def synced_raw_date(parsed, raw, initial_parsed=None):
     """Keep the GEDCOM raw string aligned when the parsed date changes."""
     raw = (raw or "").strip()
@@ -728,49 +788,13 @@ class MediaObjectForm(forms.ModelForm):
         return media
 
 
-    ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"}
-    MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MiB
-
-    MAX_IMAGE_PIXELS = 40_000_000  # ~40 megapixels
-    MAX_IMAGE_EDGE = 10_000
+    ALLOWED_EXTENSIONS = ALLOWED_MEDIA_EXTENSIONS
+    MAX_UPLOAD_BYTES = MAX_MEDIA_UPLOAD_BYTES
+    MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    MAX_IMAGE_EDGE = MAX_IMAGE_EDGE
 
     def clean_file(self):
-        f = self.cleaned_data.get("file")
-        if not f:
-            return f
-        name = getattr(f, "name", "") or ""
-        ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
-        if ext not in self.ALLOWED_EXTENSIONS:
-            raise forms.ValidationError(
-                _("Nur Bilder (JPG, PNG, GIF, WEBP) oder PDF sind erlaubt.")
-            )
-        size = getattr(f, "size", None)
-        if size is not None and size > self.MAX_UPLOAD_BYTES:
-            raise forms.ValidationError(_("Datei ist zu groß (max. 20 MiB)."))
-
-        if ext != ".pdf":
-            from PIL import Image
-
-            try:
-                # Decompression-bomb protection
-                Image.MAX_IMAGE_PIXELS = self.MAX_IMAGE_PIXELS
-                pos = f.tell() if hasattr(f, "tell") else None
-                with Image.open(f) as img:
-                    width, height = img.size
-                if hasattr(f, "seek"):
-                    f.seek(pos or 0)
-                if width > self.MAX_IMAGE_EDGE or height > self.MAX_IMAGE_EDGE:
-                    raise forms.ValidationError(
-                        _("Bildabmessungen sind zu groß (max. %(max)s px Kantenlänge).")
-                        % {"max": self.MAX_IMAGE_EDGE}
-                    )
-                if width * height > self.MAX_IMAGE_PIXELS:
-                    raise forms.ValidationError(_("Bild hat zu viele Pixel."))
-            except forms.ValidationError:
-                raise
-            except Exception:
-                raise forms.ValidationError(_("Datei ist kein gültiges Bild."))
-        return f
+        return validate_media_upload(self.cleaned_data.get("file"))
 
 
 class AddExistingMediaForm(forms.Form):

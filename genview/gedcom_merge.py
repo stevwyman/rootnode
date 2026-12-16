@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 import uuid
 from datetime import date
+from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Prefetch
+from django.utils import timezone
 
 from .gedcom_text import parse_gedcom_date, xref_form_key
 from .models import (
@@ -37,17 +39,61 @@ def session_key(tree_id: int) -> str:
     return f"{SESSION_PREFIX}{tree_id}"
 
 
+def _payload_dir() -> Path:
+    """Return the private, application-owned directory for pending merges."""
+    directory = Path(settings.GEDCOM_MERGE_TEMP_DIR)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Existing directories may have been made with a permissive umask.
+    directory.chmod(0o700)
+    return directory.resolve()
+
+
+def _safe_payload_path(path: object) -> Path | None:
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        candidate = Path(path).resolve()
+        candidate.relative_to(_payload_dir())
+    except (OSError, ValueError):
+        return None
+    if not candidate.name.startswith("merge-") or candidate.suffix != ".json":
+        return None
+    return candidate
+
+
+def _cleanup_expired_payloads() -> None:
+    """Remove stale merge data, including data from abandoned sessions."""
+    max_age = settings.GEDCOM_MERGE_PAYLOAD_MAX_AGE_SECONDS
+    cutoff = timezone.now().timestamp() - max_age
+    for path in _payload_dir().glob("merge-*.json"):
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError:
+            continue
+
+
 def store_merge_payload(request, tree: Tree, payload: dict[str, Any], filename: str) -> None:
     clear_merge_payload(request, tree.pk)
+    _cleanup_expired_payloads()
     token = uuid.uuid4().hex
-    path = os.path.join(tempfile.gettempdir(), f"rootnode_gedcom_merge_{token}.json")
-    with open(path, "w", encoding="utf-8") as handle:
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=_payload_dir(),
+        prefix="merge-",
+        suffix=".json",
+        delete=False,
+    ) as handle:
         json.dump(payload, handle)
+        path = Path(handle.name)
+    path.chmod(0o600)
     request.session[session_key(tree.pk)] = {
-        "path": path,
+        "path": str(path),
         "filename": filename,
         "token": token,
         "tree_id": tree.pk,
+        "created_at": timezone.now().timestamp(),
     }
     request.session.modified = True
 
@@ -56,14 +102,19 @@ def load_merge_payload(request, tree: Tree) -> tuple[dict[str, Any], dict[str, A
     meta = request.session.get(session_key(tree.pk))
     if not meta:
         return None
-    path = meta.get("path")
-    if not path or not os.path.isfile(path):
+    path = _safe_payload_path(meta.get("path"))
+    created_at = meta.get("created_at")
+    max_age = settings.GEDCOM_MERGE_PAYLOAD_MAX_AGE_SECONDS
+    is_expired = not isinstance(created_at, (int, float)) or (
+        timezone.now().timestamp() - created_at > max_age
+    )
+    if path is None or not path.is_file() or is_expired:
         clear_merge_payload(request, tree.pk)
         return None
     if meta.get("tree_id") != tree.pk:
         clear_merge_payload(request, tree.pk)
         return None
-    with open(path, encoding="utf-8") as handle:
+    with path.open(encoding="utf-8") as handle:
         payload = json.load(handle)
     return payload, meta
 
@@ -72,10 +123,10 @@ def clear_merge_payload(request, tree_id: int) -> None:
     key = session_key(tree_id)
     meta = request.session.pop(key, None)
     request.session.modified = True
-    path = (meta or {}).get("path")
-    if path and os.path.isfile(path):
+    path = _safe_payload_path((meta or {}).get("path"))
+    if path and path.is_file():
         try:
-            os.remove(path)
+            path.unlink()
         except OSError:
             pass
 

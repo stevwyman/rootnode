@@ -28,9 +28,15 @@ def create_default_superuser(sender, **kwargs):
     _already_created = True          # nur beim ersten Aufruf weiterfahren
 
     User = get_user_model()
-    username = os.getenv("DJANGO_SUPERUSER_USERNAME", "admin")
-    email    = os.getenv("DJANGO_SUPERUSER_EMAIL", "admin@example.com")
-    password = os.getenv("DJANGO_SUPERUSER_PASSWORD", "changeme")
+    username = os.getenv("DJANGO_SUPERUSER_USERNAME")
+    email = os.getenv("DJANGO_SUPERUSER_EMAIL")
+    password = os.getenv("DJANGO_SUPERUSER_PASSWORD")
+    if not all((username, email, password)):
+        logger.error(
+            "CREATE_SUPERUSER_ON_STARTUP is enabled but superuser credentials "
+            "are incomplete; no account was created."
+        )
+        return
 
     try:
         if not User.objects.filter(username=username).exists():
