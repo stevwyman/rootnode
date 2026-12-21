@@ -871,6 +871,9 @@ class EventForm(forms.ModelForm):
             'raw_date': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'z.B. 12 May 1850'}),
             'parsed_date': _parsed_date_widget("id_raw_date"),
             'place': forms.Select(attrs={'class': 'form-control select2-place'}),
+            # Keep Django's default textarea height while letting Bootstrap use
+            # the full width of the event form.
+            'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 10}),
             'sources': forms.SelectMultiple(attrs={'class': 'form-control select2-sources'}),
         }
 

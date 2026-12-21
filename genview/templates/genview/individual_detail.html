@@ -929,6 +929,13 @@
                 <div class="card mb-4 shadow-sm w-100 border-secondary border-opacity-25">
                     <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
                         <span class="text-muted small fw-medium">{{ fam.family }}</span>
+                        {% if not apply_privacy or not fam.family.is_confidential %}
+                            {% if fam.family.marriage_date_parsed or fam.family.marriage_date_raw %}
+                                <span class="badge bg-secondary text-light">
+                                    ⚭ {{ fam.family.marriage_date_parsed|date:"Y"|default:fam.family.marriage_date_raw }}
+                                </span>
+                            {% endif %}
+                        {% endif %}
                     </div>
                     <ul class="list-group list-group-flush">
                         {% if fam.family.husband %}

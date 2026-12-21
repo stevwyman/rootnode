@@ -67,6 +67,12 @@ class IndividualRelativeOrderTests(TestCase):
         natal = Family.objects.create(
             gedcom_tree=self.tree, husband=self.father, wife=self.mother
         )
+        Event.objects.create(
+            gedcom_tree=self.tree,
+            family=natal,
+            event_type=marr,
+            parsed_date=date(1825, 5, 12),
+        )
         for child in (self.person, self.younger, self.older, self.undated):
             ChildFamilyLink.objects.create(family=natal, child=child)
 
@@ -179,3 +185,11 @@ class IndividualRelativeOrderTests(TestCase):
         self.assertLess(families_html.index("EarlyChild"), families_html.index("LateChild"))
         siblings_html = html.split("Geschwister", 1)[-1].split("Familien", 1)[0]
         self.assertLess(siblings_html.index("Older"), siblings_html.index("Younger"))
+
+    def test_parent_card_shows_marriage_year(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        parent_card_html = response.content.decode().split("👪 Eltern", 1)[-1].split(
+            "👦👧 Geschwister", 1
+        )[0]
+        self.assertIn("⚭ 1825", parent_card_html)

@@ -148,6 +148,12 @@ class EventAndFamilyDateSyncTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data["raw_date"], "4 MAY 1800")
 
+    def test_event_description_uses_full_width_widget_with_default_height(self):
+        form = EventForm(tree_id=self.tree.pk, target_type="individual")
+        widget = form.fields["description"].widget
+        self.assertEqual(widget.attrs["class"], "form-control")
+        self.assertEqual(widget.attrs["rows"], 10)
+
     def test_family_form_rewrites_marriage_raw_when_parsed_changes(self):
         Event.objects.create(
             gedcom_tree=self.tree,
