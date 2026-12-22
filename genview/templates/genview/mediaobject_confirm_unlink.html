@@ -1,0 +1,15 @@
+{% extends "genview/base.html" %}
+{% block title %}Medium von Person trennen{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">Medium von Person trennen?</h1>
+
+<p><strong>{{ media.title|default:"(ohne Titel)" }}</strong> wird nur von <strong>{{ person.full_name }}</strong> getrennt.</p>
+<p class="text-muted">Die Datei und ihre Verknüpfungen zu anderen Personen, Quellen, Ereignissen oder Familien bleiben erhalten.</p>
+
+<form method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Ja, Verknüpfung entfernen</button>
+    <a href="{% url 'genview:individual-detail' tree_id=tree_id pk=person.pk %}" class="btn btn-outline-secondary ms-2">Abbrechen</a>
+</form>
+{% endblock %}

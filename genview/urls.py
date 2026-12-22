@@ -246,8 +246,13 @@ urlpatterns = [
     ),
     path(
         "tree/<int:tree_id>/media/<int:pk>/delete/<int:person_pk>/",
-        views.MediaObjectDeleteView.as_view(),
+        views.MediaObjectUnlinkFromIndividualView.as_view(),
         name="media-delete",
+    ),
+    path(
+        "tree/<int:tree_id>/media/<int:pk>/unlink/person/<int:person_pk>/",
+        views.MediaObjectUnlinkFromIndividualView.as_view(),
+        name="media-unlink-person",
     ),
     path('tree/<int:tree_id>/media/bulk-upload/', views.BulkMediaUploadView.as_view(), name='bulk-media-upload'),
     path(
@@ -264,6 +269,11 @@ urlpatterns = [
         "tree/<int:tree_id>/media/face-review/",
         views.FaceSuggestionReviewView.as_view(),
         name="face-suggestion-review",
+    ),
+    path(
+        "tree/<int:tree_id>/media/face-data/purge/",
+        views.FaceDataPurgeView.as_view(),
+        name="face-data-purge",
     ),
     path(
         "tree/<int:tree_id>/media/document-suggestions/",

@@ -11,8 +11,8 @@ from dotenv import load_dotenv
 logger = logging.getLogger(__name__)
 load_dotenv()
 
-API_BASE = os.getenv("OCR_RECOGNITION_URL", "http://localhost:8000/api/v1")
-API_KEY = os.getenv("OCR_RECOGNITION_API_KEY", "API_KEY")
+API_BASE = os.getenv("OCR_RECOGNITION_URL", "http://localhost:8000")
+API_KEY = os.getenv("OCR_RECOGNITION_API_KEY", "").strip()
 HEADERS = {"X-API-Key": API_KEY} if API_KEY else {}
 
 REQUEST_TIMEOUT = 120
@@ -29,6 +29,11 @@ def _truncate_for_log(text: str, max_len: int = _LOG_BODY_MAX_LEN) -> str:
     if len(text) <= max_len:
         return text
     return f"{text[:max_len]}…"
+
+
+def _extract_url() -> str:
+    base = (API_BASE or "").rstrip("/")
+    return base if base.endswith("/extract") else f"{base}/extract"
 
 
 def _extract_api_error(payload: Any) -> str | None:
@@ -99,7 +104,7 @@ def extract_text_via_api(image_path: str) -> OcrExtractResult:
     """
     result: OcrExtractResult = {"text": "", "error": None}
 
-    if not API_KEY and not settings.DEBUG and not getattr(settings, "TESTING", False):
+    if not API_KEY and not getattr(settings, "TESTING", False):
         result["error"] = "OCR-API-Schlüssel ist nicht konfiguriert."
         logger.error(result["error"])
         return result
@@ -109,7 +114,7 @@ def extract_text_via_api(image_path: str) -> OcrExtractResult:
         logger.error(result["error"])
         return result
 
-    url = f"{API_BASE}/extract"
+    url = _extract_url()
 
     try:
         with open(image_path, "rb") as image_file:

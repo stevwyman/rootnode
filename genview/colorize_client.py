@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 API_BASE = os.getenv("COLORIZE_URL", "http://localhost:8000")
-API_KEY = os.getenv("COLORIZE_API_KEY", "API_KEY")
+API_KEY = os.getenv("COLORIZE_API_KEY", "").strip()
 HEADERS = {"X-API-Key": API_KEY} if API_KEY else {}
 
 REQUEST_TIMEOUT = 180
@@ -71,7 +71,7 @@ def colorize_via_api(image_path: str) -> ColorizeResult:
     """
     result: ColorizeResult = {"image": b"", "content_type": "image/jpeg", "error": None}
 
-    if not API_KEY and not settings.DEBUG and not getattr(settings, "TESTING", False):
+    if not API_KEY and not getattr(settings, "TESTING", False):
         result["error"] = "ColorNode-API-Schlüssel ist nicht konfiguriert."
         logger.error(result["error"])
         return result

@@ -10,6 +10,12 @@
         {% trans "Durchläuft alle Fotos (keine Dokumente), die noch nicht gescannt wurden oder noch nicht zugeordnete Gesichter haben. Jedes Bild wird einzeln verarbeitet – der Fortschritt aktualisiert sich schrittweise, ohne dass die Seite hängen bleibt." %}
     </p>
 
+    {% if not face_recognition_consent %}
+    <div class="alert alert-warning">
+        {% trans "Der Scan ist gesperrt: Die Baumverwaltung muss zuerst die Einwilligung zur Verarbeitung und Speicherung biometrischer Gesichtsdaten erteilen." %}
+    </div>
+    {% endif %}
+
     <div class="card shadow-sm mb-4">
         <div class="card-body">
             <p class="mb-2">
@@ -17,7 +23,7 @@
                 <span id="face-scan-total">{{ candidate_count }}</span>
             </p>
 
-            {% if candidate_count %}
+            {% if face_recognition_consent and candidate_count %}
             <div class="progress mb-3" style="height: 1.75rem;" role="progressbar"
                  aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                 <div id="face-scan-bar" class="progress-bar progress-bar-striped"
@@ -37,7 +43,7 @@
                     {% trans "Zur Medien-Galerie" %}
                 </a>
             </div>
-            {% else %}
+            {% elif face_recognition_consent %}
             <div class="alert alert-success mb-0">
                 🎉 {% trans "Alles erledigt – keine Fotos mit offenen Gesichtern gefunden." %}
             </div>
@@ -61,7 +67,7 @@
 {% endblock %}
 
 {% block extra_js %}
-{% if candidate_count %}
+{% if face_recognition_consent and candidate_count %}
 {{ candidates_json|json_script:"face-scan-candidates" }}
 <script>
 (function () {

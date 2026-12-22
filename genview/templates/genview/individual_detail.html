@@ -516,7 +516,7 @@
                                                     </h6>
                                                     {% if can_edit %}
                                                     {% url 'genview:media-edit' tree_id media.pk as edit_url %}
-                                                    {% url 'genview:media-delete' tree_id media.pk as delete_url %}
+                                                    {% url 'genview:media-unlink-person' tree_id media.pk person.pk as delete_url %}
                                                     {% action_buttons layout="split" edit_url=edit_url delete_url=delete_url %}
                                                     {% endif %}
                                                 </div>
@@ -574,7 +574,7 @@
                                                     {% endif %}
                                                     {% if can_edit %}
                                                     {% url 'genview:media-edit' tree_id media.pk as edit_url %}
-                                                    {% url 'genview:media-delete' tree_id media.pk as delete_url %}
+                                                    {% url 'genview:media-unlink-person' tree_id media.pk person.pk as delete_url %}
                                                     {% action_buttons layout="split" edit_url=edit_url delete_url=delete_url %}
                                                     {% endif %}
                                                 </div>

@@ -113,6 +113,10 @@
         {% trans "Keine unverknüpften Gesichter — alles erledigt." %}
     </div>
     {% endif %}
+    <form method="post" action="{% url 'genview:face-data-purge' tree_id=tree_id %}" class="mt-4" onsubmit="return confirm('{% trans "Alle gespeicherten Gesichtsvektoren und Zuordnungen dieses Stammbaums löschen?" %}');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger btn-sm">{% trans "Alle biometrischen Gesichtsdaten löschen" %}</button>
+    </form>
 </div>
 {% endblock %}
 

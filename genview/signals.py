@@ -1,5 +1,5 @@
 # genview/signals.py
-from django.db.models.signals import m2m_changed, post_save
+from django.db.models.signals import m2m_changed, post_save, pre_save
 from django.dispatch import receiver
 from .models import MediaObject
 
@@ -56,12 +56,7 @@ def create_thumbnails_on_save(sender, instance, created, **kwargs):
             if not created:
                 return
 
-    file_changed = False
-    get_dirty_fields = getattr(instance, "get_dirty_fields", None)
-    if callable(get_dirty_fields):
-        file_changed = "file" in get_dirty_fields()
-
-    if not (created or file_changed):
+    if not (created or getattr(instance, "_file_changed", False)):
         return
 
     for size in ("mini", "small"):
@@ -69,3 +64,19 @@ def create_thumbnails_on_save(sender, instance, created, **kwargs):
             generate_thumbnail_for_instance(instance, size)
         except Exception as exc:
             print(f"Thumbnail generation failed for {instance.id} ({size}): {exc}")
+
+
+@receiver(pre_save, sender=MediaObject)
+def remember_media_file_change(sender, instance, **kwargs):
+    """Record whether this save replaces the stored file for post_save."""
+    if not instance.pk:
+        instance._file_changed = bool(instance.file)
+        return
+
+    update_fields = kwargs.get("update_fields")
+    if update_fields is not None and "file" not in update_fields:
+        instance._file_changed = False
+        return
+
+    previous_file = sender.objects.filter(pk=instance.pk).values_list("file", flat=True).first()
+    instance._file_changed = previous_file != (instance.file.name if instance.file else "")

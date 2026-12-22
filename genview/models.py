@@ -92,6 +92,14 @@ class Tree(models.Model):
             "Baums ebenfalls."
         ),
     )
+    face_recognition_consent = models.BooleanField(
+        default=False,
+        verbose_name="Einwilligung Gesichtserkennung",
+        help_text=(
+            "Bestätigung durch die Baumverwaltung, dass die Verarbeitung und "
+            "Speicherung biometrischer Gesichtsvektoren für diesen Baum zulässig ist."
+        ),
+    )
     starting_individual = models.ForeignKey(
         "Individual",
         on_delete=models.SET_NULL,

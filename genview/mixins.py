@@ -190,6 +190,31 @@ def apply_privacy_to_media_qs(qs, apply_privacy: bool, tree_id, public_ids=None)
     return qs.filter(is_private=False).filter(~Exists(has_nonpublic_person))
 
 
+def apply_privacy_to_source_qs(qs, apply_privacy: bool, tree_id):
+    """Hide sources that disclose any private event or media to public guests."""
+    if not apply_privacy:
+        return qs
+    from genview.models import Event, MediaObject
+
+    visible_event_ids = apply_privacy_to_event_qs(
+        Event.objects.filter(gedcom_tree_id=tree_id), True, tree_id
+    ).values("pk")
+    visible_media_ids = apply_privacy_to_media_qs(
+        MediaObject.objects.filter(gedcom_tree_id=tree_id), True, tree_id
+    ).values("pk")
+    hidden_event = Event.objects.filter(
+        sources=OuterRef("pk"), gedcom_tree_id=tree_id
+    ).exclude(
+        pk__in=visible_event_ids
+    )
+    hidden_media = MediaObject.objects.filter(
+        sources=OuterRef("pk"), gedcom_tree_id=tree_id
+    ).exclude(
+        pk__in=visible_media_ids
+    )
+    return qs.filter(~Exists(hidden_event), ~Exists(hidden_media))
+
+
 def apply_privacy_to_event_qs(
     qs, apply_privacy: bool, tree_id, public_ids=None, public_family_ids=None
 ):

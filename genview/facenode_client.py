@@ -11,8 +11,8 @@ from dotenv import load_dotenv
 logger = logging.getLogger(__name__)
 load_dotenv()
 
-API_BASE = os.getenv("FACE_RECOGNITION_URL", "http://localhost:8000/api/v1")
-API_KEY = os.getenv("FACE_RECOGNITION_API_KEY", "API_KEY")
+API_BASE = os.getenv("FACE_RECOGNITION_URL", "http://localhost:8000")
+API_KEY = os.getenv("FACE_RECOGNITION_API_KEY", "").strip()
 HEADERS = {"X-API-Key": API_KEY} if API_KEY else {}
 
 REQUEST_TIMEOUT = 30
@@ -38,6 +38,11 @@ def _truncate_for_log(text: str, max_len: int = _LOG_BODY_MAX_LEN) -> str:
     if len(text) <= max_len:
         return text
     return f"{text[:max_len]}…"
+
+
+def _detect_url() -> str:
+    base = (API_BASE or "").rstrip("/")
+    return base if base.endswith("/detect") else f"{base}/detect"
 
 
 def _extract_api_error(payload: Any) -> str | None:
@@ -137,7 +142,7 @@ def detect_faces_via_api(image_path: str) -> FaceDetectResult:
     """
     result: FaceDetectResult = {"faces": [], "error": None}
 
-    if not API_KEY and not settings.DEBUG and not getattr(settings, "TESTING", False):
+    if not API_KEY and not getattr(settings, "TESTING", False):
         result["error"] = "FaceNode-API-Schlüssel ist nicht konfiguriert."
         logger.error(result["error"])
         return result
@@ -147,7 +152,7 @@ def detect_faces_via_api(image_path: str) -> FaceDetectResult:
         logger.error(result["error"])
         return result
 
-    url = f"{API_BASE}/detect"
+    url = _detect_url()
 
     try:
         with open(image_path, "rb") as image_file:

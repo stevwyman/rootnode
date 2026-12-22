@@ -84,6 +84,7 @@ from .mixins import (
     apply_privacy_to_individual_qs,
     apply_privacy_to_family_qs,
     apply_privacy_to_media_qs,
+    apply_privacy_to_source_qs,
     apply_privacy_to_event_qs,
     apply_privacy_for_request,
     public_individual_pks,
@@ -705,7 +706,11 @@ class GlobalSearchView(TreeAccessMixin, TemplateView):
                 place.search_url = place.get_absolute_url()
 
             # 4. QUELLEN durchsuchen
-            sources = Source.objects.filter(gedcom_tree_id=tree_id, title__icontains=q)[:10]
+            sources = apply_privacy_to_source_qs(
+                Source.objects.filter(gedcom_tree_id=tree_id, title__icontains=q),
+                apply_privacy,
+                tree_id,
+            )[:10]
             for src in sources:
                 src.search_type = _("Quelle")
                 src.search_icon = "📚"
@@ -1381,110 +1386,86 @@ class IndividualCreateView(LoginRequiredMixin, TreeEditAccessMixin, CreateView):
 
     def form_valid(self, form):
         tree_id = self.kwargs.get("tree_id")
-        
-        # 1. Den Stammbaum für die neue Person zuweisen
+        relationship_context = self._get_relationship_context(tree_id, form)
+        if relationship_context is None:
+            return self.form_invalid(form)
+
         form.instance.gedcom_tree_id = tree_id
-        
-        # 2. Die neue Person in der Datenbank speichern (erzeugt self.object)
-        response = super().form_valid(form)
-        new_person = self.object
+        with transaction.atomic():
+            response = super().form_valid(form)
+            new_person = self.object
+            relationship_type, target = relationship_context
 
-        # 3. URL-Parameter auslesen
-        parent_family_id = self.request.GET.get('parent_family')
-        single_parent_id = self.request.GET.get('single_parent')
-        partner_of_id = self.request.GET.get('partner_of')
-
-        # --- FALL 1: Neues Kind zu einer bestehenden Familie (Partner & Partnerin) ---
-        if parent_family_id:
-            parent_family = get_object_or_404(Family, pk=parent_family_id, gedcom_tree_id=tree_id)
-            ChildFamilyLink.objects.create(
-                child=new_person, 
-                family=parent_family
-            )
-
-        # --- FALL 2: Neues Kind ohne bekannten Partner (Alleinerziehend) ---
-        elif single_parent_id:
-            parent = get_object_or_404(Individual, pk=single_parent_id, gedcom_tree_id=tree_id)
-            new_family = Family(gedcom_tree_id=tree_id)
-            
-            # Ehemann oder Ehefrau basierend auf dem Geschlecht zuweisen
-            if parent.sex == Individual.Sex.MALE:
-                new_family.husband = parent
-            elif parent.sex == Individual.Sex.FEMALE:
-                new_family.wife = parent
-            else:
-                # Fallback bei unbekanntem Geschlecht
-                new_family.husband = parent
-                
-            new_family.save()
-            
-            ChildFamilyLink.objects.create(
-                child=new_person, 
-                family=new_family
-            )
-
-        # --- FALL 3: Neuen Partner anlegen ---
-        elif partner_of_id:
-            original_person = get_object_or_404(Individual, pk=partner_of_id, gedcom_tree_id=tree_id)
-            new_family = Family(gedcom_tree_id=tree_id)
-            
-            # Schlaue Zuweisung anhand der Geschlechter
-            if original_person.sex == Individual.Sex.MALE:
-                new_family.husband = original_person
-                new_family.wife = new_person
-            elif original_person.sex == Individual.Sex.FEMALE:
-                new_family.wife = original_person
-                new_family.husband = new_person
-            else:
-                # Wenn das Geschlecht der Ausgangsperson unbekannt ist,
-                # richten wir uns nach dem Geschlecht des neu erstellten Partners.
-                if new_person.sex == Individual.Sex.MALE:
-                    new_family.husband = new_person
-                    new_family.wife = original_person
+            if relationship_type == "parent_family":
+                ChildFamilyLink.objects.create(child=new_person, family=target)
+            elif relationship_type == "single_parent":
+                new_family = Family(gedcom_tree_id=tree_id)
+                if target.sex == Individual.Sex.FEMALE:
+                    new_family.wife = target
                 else:
-                    # Letzter Ausweg: Standardzuweisung
-                    new_family.husband = original_person
+                    new_family.husband = target
+                new_family.save()
+                ChildFamilyLink.objects.create(child=new_person, family=new_family)
+            elif relationship_type == "partner_of":
+                new_family = Family(gedcom_tree_id=tree_id)
+                if target.sex == Individual.Sex.MALE:
+                    new_family.husband, new_family.wife = target, new_person
+                elif target.sex == Individual.Sex.FEMALE:
+                    new_family.wife, new_family.husband = target, new_person
+                elif new_person.sex == Individual.Sex.MALE:
+                    new_family.husband, new_family.wife = new_person, target
+                else:
+                    new_family.husband, new_family.wife = target, new_person
+                new_family.save()
+            elif relationship_type in {"father_of", "mother_of"}:
+                new_family = Family(gedcom_tree_id=tree_id)
+                if relationship_type == "father_of":
+                    new_family.husband = new_person
+                else:
                     new_family.wife = new_person
-                    
-            new_family.save()
-        
-        # Neue URL-Parameter auslesen
-        father_of_id = self.request.GET.get('father_of')
-        mother_of_id = self.request.GET.get('mother_of')
-        fill_family_id = self.request.GET.get('fill_family')
-        fill_role = self.request.GET.get('role')
-
-        # --- FALL 4: Komplett neue Eltern-Familie für ein Kind erstellen ---
-        if father_of_id or mother_of_id:
-            child_id = father_of_id or mother_of_id
-            child = get_object_or_404(Individual, pk=child_id, gedcom_tree_id=tree_id)
-            
-            new_family = Family(gedcom_tree_id=tree_id)
-            
-            if father_of_id:
-                new_family.husband = new_person
-                # (Optional: Das Geschlecht direkt auf Männlich erzwingen)
-            elif mother_of_id:
-                new_family.wife = new_person
-                
-            new_family.save()
-            
-            # Das bestehende Kind mit dieser neuen Familie verknüpfen
-            ChildFamilyLink.objects.create(child=child, family=new_family)
-
-        # --- FALL 5: Einen fehlenden Elternteil in einer EXISTIERENDEN Familie auffüllen ---
-        elif fill_family_id and fill_role:
-            existing_family = get_object_or_404(Family, pk=fill_family_id, gedcom_tree_id=tree_id)
-            
-            if fill_role == 'husband' and not existing_family.husband:
-                existing_family.husband = new_person
-                existing_family.save()
-            elif fill_role == 'wife' and not existing_family.wife:
-                existing_family.wife = new_person
-                existing_family.save()
+                new_family.save()
+                ChildFamilyLink.objects.create(child=target, family=new_family)
+            elif relationship_type in {"fill_family_husband", "fill_family_wife"}:
+                if relationship_type == "fill_family_husband":
+                    target.husband = new_person
+                else:
+                    target.wife = new_person
+                target.save()
 
         messages.success(self.request, _("Person %(name)s erfolgreich angelegt.") % {"name": new_person.full_name()})
         return response
+
+    def _get_relationship_context(self, tree_id, form):
+        """Validate and resolve the optional, single relationship workflow."""
+        params = self.request.GET
+        relationship_ids = {
+            key: params.get(key)
+            for key in ("parent_family", "single_parent", "partner_of", "father_of", "mother_of", "fill_family")
+            if params.get(key)
+        }
+        if not relationship_ids:
+            return (None, None)
+        if len(relationship_ids) != 1:
+            form.add_error(None, _("Bitte nur einen Beziehungskontext zum Anlegen einer Person verwenden."))
+            return None
+
+        relationship_type, object_id = next(iter(relationship_ids.items()))
+        model = Family if relationship_type in {"parent_family", "fill_family"} else Individual
+        target = model.objects.filter(pk=object_id, gedcom_tree_id=tree_id).first()
+        if target is None:
+            form.add_error(None, _("Der ausgewählte Beziehungskontext gehört nicht zu diesem Stammbaum oder existiert nicht mehr."))
+            return None
+
+        if relationship_type == "fill_family":
+            role = params.get("role")
+            if role not in {"husband", "wife"}:
+                form.add_error(None, _("Für die Familienergänzung muss eine Elternrolle angegeben werden."))
+                return None
+            if getattr(target, role) is not None:
+                form.add_error(None, _("Diese Elternrolle ist in der Familie bereits belegt."))
+                return None
+            relationship_type = f"fill_family_{role}"
+        return relationship_type, target
 
     def get_success_url(self):
         tree_id = self.kwargs.get("tree_id")
@@ -2416,6 +2397,14 @@ class MediaObjectDetailView(TreeAccessMixin, DetailView):
         if "detect" in request.POST:
             if not feature_enabled(FEATURE_FACE_RECOGNITION):
                 raise Http404()
+            if not Tree.objects.filter(
+                pk=self.kwargs.get("tree_id"), face_recognition_consent=True
+            ).exists():
+                messages.error(
+                    request,
+                    _("Für diesen Stammbaum wurde keine Einwilligung zur Gesichtserkennung erteilt."),
+                )
+                return redirect(request.path)
             return self._handle_detection(request, media)
         elif "assign" in request.POST:
             return self._handle_assignment(request, media)
@@ -2808,6 +2797,12 @@ class MediaFaceScanView(FeatureRequiredMixin, LoginRequiredMixin, TreeAdminAcces
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         tree_id = self.kwargs["tree_id"]
+        tree = get_object_or_404(Tree, pk=tree_id)
+        ctx["face_recognition_consent"] = tree.face_recognition_consent
+        if not tree.face_recognition_consent:
+            ctx["candidate_count"] = 0
+            ctx["candidates_json"] = []
+            return ctx
         candidates = list(
             _face_scan_candidate_qs(tree_id).values("id", "title")
         )
@@ -2827,6 +2822,12 @@ class MediaFaceScanProcessView(FeatureRequiredMixin, LoginRequiredMixin, TreeAdm
         import json
 
         tree_id = self.kwargs["tree_id"]
+        tree = get_object_or_404(Tree, pk=tree_id)
+        if not tree.face_recognition_consent:
+            return JsonResponse(
+                {"ok": False, "error": _("Für diesen Stammbaum wurde keine Einwilligung zur Gesichtserkennung erteilt.")},
+                status=403,
+            )
         try:
             payload = json.loads(request.body.decode("utf-8") or "{}")
         except json.JSONDecodeError:
@@ -2934,6 +2935,25 @@ class FaceSuggestionReviewView(FeatureRequiredMixin, LoginRequiredMixin, TreeAdm
             else:
                 messages.warning(request, _("Keine Person gewählt."))
         return self._redirect_back(request, tree_id)
+
+
+class FaceDataPurgeView(FeatureRequiredMixin, LoginRequiredMixin, TreeAdminAccessMixin, View):
+    """Delete all biometric face vectors and face tags for one tree."""
+
+    http_method_names = ["post"]
+    required_feature = FEATURE_FACE_RECOGNITION
+
+    def post(self, request, *args, **kwargs):
+        tree_id = self.kwargs["tree_id"]
+        deleted, deletion_details = FaceTag.objects.filter(
+            media__gedcom_tree_id=tree_id
+        ).delete()
+        messages.success(
+            request,
+            _("Biometrische Gesichtsdaten wurden entfernt (%(count)s Datensätze).")
+            % {"count": deleted},
+        )
+        return redirect("genview:face-suggestion-review", tree_id=tree_id)
 
 
 class DocumentSuggestionReviewView(FeatureRequiredMixin, LoginRequiredMixin, TreeAdminAccessMixin, TemplateView):
@@ -3140,6 +3160,31 @@ class MediaObjectDeleteView(LoginRequiredMixin, TreeEditAccessMixin, DeleteView)
 
         # Fallback, falls kein person_pk in der URL übergeben wurde
         return reverse_lazy("genview:tree-list")
+
+
+class MediaObjectUnlinkFromIndividualView(LoginRequiredMixin, TreeEditAccessMixin, View):
+    """Remove only a person's link to shared media; never delete the media."""
+
+    template_name = "genview/mediaobject_confirm_unlink.html"
+
+    def _objects(self):
+        tree_id = self.kwargs["tree_id"]
+        person = get_object_or_404(Individual, pk=self.kwargs["person_pk"], gedcom_tree_id=tree_id)
+        media = get_object_or_404(
+            MediaObject.objects.filter(gedcom_tree_id=tree_id, individuals=person),
+            pk=self.kwargs["pk"],
+        )
+        return person, media
+
+    def get(self, request, *args, **kwargs):
+        person, media = self._objects()
+        return render(request, self.template_name, {"person": person, "media": media, "tree_id": self.kwargs["tree_id"]})
+
+    def post(self, request, *args, **kwargs):
+        person, media = self._objects()
+        media.individuals.remove(person)
+        messages.success(request, _("Medium wurde von %(person)s getrennt; die Datei bleibt im Medienarchiv erhalten.") % {"person": person.full_name()})
+        return redirect("genview:individual-detail", tree_id=self.kwargs["tree_id"], pk=person.pk)
 
 
 class BulkMediaUploadView(LoginRequiredMixin, TreeAdminAccessMixin, TemplateView):
@@ -3958,6 +4003,7 @@ class AddExistingMediaToEventView(LoginRequiredMixin, TreeAdminAccessMixin, Form
         # alternativ holen wir es über die URL-Parameter
         tree_id = self.kwargs.get("tree_id")
         kwargs['tree'] = get_object_or_404(Tree, pk=tree_id)
+        kwargs['target_obj'] = get_object_or_404(Event, pk=self.kwargs["event_id"], gedcom_tree_id=tree_id)
         return kwargs
 
     def form_valid(self, form):
@@ -4265,7 +4311,11 @@ class SourceListView(TreeAccessMixin, ListView):
     def get_queryset(self):
         # SECURITY FIX: Only show sources for this tree
         tree_id = self.kwargs.get("tree_id")
-        return Source.objects.filter(gedcom_tree_id=tree_id).order_by("title")
+        return apply_privacy_to_source_qs(
+            Source.objects.filter(gedcom_tree_id=tree_id),
+            self.get_apply_privacy(),
+            tree_id,
+        ).order_by("title")
 
 # --- 2. Detail View ---
 class SourceDetailView(TreeAccessMixin, DetailView):
@@ -4286,7 +4336,9 @@ class SourceDetailView(TreeAccessMixin, DetailView):
             apply_privacy,
             tree_id,
         )
-        return Source.objects.filter(gedcom_tree_id=tree_id).prefetch_related(
+        return apply_privacy_to_source_qs(
+            Source.objects.filter(gedcom_tree_id=tree_id), apply_privacy, tree_id
+        ).prefetch_related(
             Prefetch("events", queryset=events_qs)
         )
 
@@ -4335,6 +4387,7 @@ class AddExistingMediaToSourceView(LoginRequiredMixin, TreeEditAccessMixin, Form
         kwargs = super().get_form_kwargs()
         tree_id = self.kwargs.get("tree_id")
         kwargs['tree'] = get_object_or_404(Tree, pk=tree_id)
+        kwargs['target_obj'] = get_object_or_404(Source, pk=self.kwargs["source_id"], gedcom_tree_id=tree_id)
         return kwargs
 
     def form_valid(self, form):
@@ -4443,6 +4496,8 @@ class GenericSelect2APIView(TreeAccessMixin, View):
             qs = apply_privacy_to_media_qs(qs, apply_privacy, tree_id)
         elif self.model is Event:
             qs = apply_privacy_to_event_qs(qs, apply_privacy, tree_id)
+        elif self.model is Source:
+            qs = apply_privacy_to_source_qs(qs, apply_privacy, tree_id)
 
         # 2. Token search: AND matches first, then OR (e.g. "Max Werner" → Werner Max)
         extra_term_q = getattr(self, "extra_term_q", None)
@@ -4886,6 +4941,17 @@ class TreeMembershipManageView(LoginRequiredMixin, TreeAdminAccessMixin, View):
                 request,
                 _("Datenschutz: %(status)s.") % {"status": status},
             )
+            return redirect('genview:manage-memberships', tree_id=tree.id)
+
+        if 'toggle_face_recognition_consent' in request.POST:
+            tree.face_recognition_consent = not tree.face_recognition_consent
+            tree.save(update_fields=["face_recognition_consent"])
+            status = (
+                _("erteilt")
+                if tree.face_recognition_consent
+                else _("widerrufen; vorhandene Gesichtsdaten bleiben bis zur Löschung erhalten")
+            )
+            messages.info(request, _("Einwilligung zur Gesichtserkennung: %(status)s.") % {"status": status})
             return redirect('genview:manage-memberships', tree_id=tree.id)
         
 

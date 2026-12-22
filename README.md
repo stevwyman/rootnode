@@ -148,6 +148,8 @@ services:
     restart: unless-stopped
     volumes:
       - models_data:/app/.EasyOCR
+    environment:
+      OCR_RECOGNITION_API_KEY: ${OCR_RECOGNITION_API_KEY:?set OCR_RECOGNITION_API_KEY}
     networks:
       - backend_net
 
@@ -160,6 +162,8 @@ services:
     restart: unless-stopped
     volumes:
       - models_data:/app/.deepface
+    environment:
+      FACE_RECOGNITION_API_KEY: ${FACE_RECOGNITION_API_KEY:?set FACE_RECOGNITION_API_KEY}
     networks:
       - backend_net
 
@@ -172,6 +176,8 @@ services:
     restart: unless-stopped
     volumes:
       - models_data:/app/.ddcolor
+    environment:
+      COLORIZE_API_KEY: ${COLORIZE_API_KEY:?set COLORIZE_API_KEY}
     networks:
       - backend_net
 
@@ -197,6 +203,11 @@ services:
 
 ```
 
+The AI containers deliberately have no `ports:` entry: only RootNode may reach
+them on the private `genview_network`. Generate a distinct long random value for
+each API-key variable, set the same value in RootNode and its matching service,
+and do not publish the AI or Ollama ports through a reverse proxy.
+
 You can also provide configuration data using an .env file. Currently the following
 parameters are supported:
 
@@ -209,14 +220,17 @@ DJANGO_SUPERUSER_USERNAME=admin
 DJANGO_SUPERUSER_EMAIL=admin@example.com
 DJANGO_SUPERUSER_PASSWORD=admin
 
-FACE_RECOGNITION_URL=http://facenode:8000/detect
-OCR_RECOGNITION_URL=http://textnode:8000/extract
+FACE_RECOGNITION_URL=http://facenode:8000
+FACE_RECOGNITION_API_KEY=replace-with-a-long-random-secret
+OCR_RECOGNITION_URL=http://textnode:8000
+OCR_RECOGNITION_API_KEY=replace-with-a-long-random-secret
 COLORIZE_URL=http://colornode:8000
+COLORIZE_API_KEY=replace-with-a-long-random-secret
 
 # Optional Phase-2 parser (Ollama chat API, or a wrapper ending in /parse)
-TREE_QUERY_LLM_URL=http://localhost:11434
+TREE_QUERY_LLM_URL=http://llmnode:8000/parse
 TREE_QUERY_LLM_MODEL=llama3.2:3b
-# TREE_QUERY_LLM_API_KEY=
+TREE_QUERY_LLM_API_KEY=replace-with-a-long-random-secret
 # Set TREE_QUERY_LLM_URL=off to disable the model and use rule-based phrases only.
 ```
 
