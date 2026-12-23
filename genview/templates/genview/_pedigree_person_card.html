@@ -1,0 +1,18 @@
+{% load i18n %}
+{% if card.person %}
+<a href="{{ card.person.get_absolute_url }}?tab=pedigree" class="pedigree-person-card{% if compact %} pedigree-person-card--compact{% endif %}">
+    <span class="pedigree-person-card__role">{{ card.role }}</span>
+    <span class="pedigree-person-card__name">{{ card.person.full_name }}</span>
+    {% if card.birth_year or card.birth_place %}
+    <span class="pedigree-person-card__vital">* {% if card.birth_year %}{{ card.birth_year }}{% else %}?{% endif %}{% if card.birth_place %} · {{ card.birth_place }}{% endif %}</span>
+    {% endif %}
+    {% if card.death_year or card.death_place %}
+    <span class="pedigree-person-card__vital">† {% if card.death_year %}{{ card.death_year }}{% else %}?{% endif %}{% if card.death_place %} · {{ card.death_place }}{% endif %}</span>
+    {% endif %}
+</a>
+{% else %}
+<div class="pedigree-person-card pedigree-person-card--unknown{% if compact %} pedigree-person-card--compact{% endif %}">
+    <span class="pedigree-person-card__role">{{ card.role }}</span>
+    <span class="pedigree-person-card__unknown">{% trans "Unbekannt" %}</span>
+</div>
+{% endif %}

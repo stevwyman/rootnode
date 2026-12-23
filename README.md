@@ -208,31 +208,9 @@ them on the private `genview_network`. Generate a distinct long random value for
 each API-key variable, set the same value in RootNode and its matching service,
 and do not publish the AI or Ollama ports through a reverse proxy.
 
-You can also provide configuration data using an .env file. Currently the following
-parameters are supported:
-
-```env
-SECRET_KEY=django-insecure-u&zzp&ve-be0i^2ie*y!=3y_k3j_zd9q&yn!)b@g3j1rzy3pa(
-ALLOWED_HOSTS=127.0.0.1
-DEBUG=True
-
-DJANGO_SUPERUSER_USERNAME=admin
-DJANGO_SUPERUSER_EMAIL=admin@example.com
-DJANGO_SUPERUSER_PASSWORD=admin
-
-FACE_RECOGNITION_URL=http://facenode:8000
-FACE_RECOGNITION_API_KEY=replace-with-a-long-random-secret
-OCR_RECOGNITION_URL=http://textnode:8000
-OCR_RECOGNITION_API_KEY=replace-with-a-long-random-secret
-COLORIZE_URL=http://colornode:8000
-COLORIZE_API_KEY=replace-with-a-long-random-secret
-
-# Optional Phase-2 parser (Ollama chat API, or a wrapper ending in /parse)
-TREE_QUERY_LLM_URL=http://llmnode:8000/parse
-TREE_QUERY_LLM_MODEL=llama3.2:3b
-TREE_QUERY_LLM_API_KEY=replace-with-a-long-random-secret
-# Set TREE_QUERY_LLM_URL=off to disable the model and use rule-based phrases only.
-```
+Copy [`.env.example`](.env.example) to `.env`, generate unique random values for
+every `CHANGE_ME` value, and keep `.env` out of version control. The example is
+the complete, maintained list of supported environment variables.
 
 ## ToDos
 

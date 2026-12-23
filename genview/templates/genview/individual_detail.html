@@ -63,6 +63,34 @@
     <link rel="stylesheet" href="{% static 'css/MarkerCluster.css' %}">
     <link rel="stylesheet" href="{% static 'css/MarkerCluster.Default.css' %}">
     <link rel="stylesheet" href="{% static 'css/ancestor-map.css' %}">
+    <style>
+        .pedigree-person-card {
+            display: flex;
+            min-height: 7.25rem;
+            flex-direction: column;
+            justify-content: center;
+            gap: .2rem;
+            padding: .8rem;
+            border: 1px solid var(--bs-border-color);
+            border-radius: .6rem;
+            color: inherit;
+            text-decoration: none;
+            background: var(--bs-body-bg);
+            transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+        }
+        a.pedigree-person-card:hover {
+            border-color: var(--bs-primary);
+            box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .1);
+            color: inherit;
+            transform: translateY(-1px);
+        }
+        .pedigree-person-card--compact { min-height: 6.25rem; }
+        .pedigree-person-card--unknown { background: var(--bs-secondary-bg); }
+        .pedigree-person-card__role { color: var(--bs-secondary-color); font-size: .72rem; }
+        .pedigree-person-card__name { font-weight: 600; line-height: 1.2; }
+        .pedigree-person-card__vital { color: var(--bs-secondary-color); font-size: .78rem; line-height: 1.25; }
+        .pedigree-person-card__unknown { color: var(--bs-secondary-color); font-style: italic; }
+    </style>
 {% endblock%}
 
 {% block content %}
@@ -668,164 +696,35 @@
                     <div class="tab-pane fade" id="pedigree" role="tabpanel" aria-labelledby="pedigree-tab">
                         <h4 class="mb-4 text-secondary">Ahnentafel</h4>
                         
-                        <div class="table-responsive ">
-                            <table class="table table-bordered text-center align-middle shadow-sm bg-white">
-                                <thead class="table-light text-muted small text-uppercase">
+                        <div class="table-responsive">
+                            <table class="table table-borderless align-middle mb-0" style="min-width: 720px;">
+                                <thead class="text-muted small text-uppercase">
                                     <tr>
-                                        <th class="w-33">Person</th>
-                                        <th class="w-33">Eltern</th>
-                                        <th class="w-33">Großeltern</th>
+                                        <th>{% trans "Person" %}</th>
+                                        <th>{% trans "Eltern" %}</th>
+                                        <th>{% trans "Großeltern" %}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    
                                     <tr>
-                                        <td rowspan="4" class="bg-light fw-bold fs-5">
-                                            {{ object.full_name }}
-                                        </td>
-                                        <td rowspan="2" class="bg-opacity-10 bg-primary">
-                                            <span class="d-block text-muted small mb-1">Vater</span>
-                                            {% if pedigree.father %}
-                                                {% if apply_privacy and pedigree.father.is_confidential %}
-                                                    <span class="text-muted fst-italic">🔒 vertraulich</span>
-                                                {% else %}
-                                                    <a href="{{ pedigree.father.get_absolute_url }}?tab=pedigree" class="text-decoration-none fw-semibold">{{ pedigree.father.full_name }}</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="fst-italic text-muted">Unbekannt</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <span class="d-block text-muted small mb-1">Großvater (väterlich)</span>
-                                            {% if pedigree.ff %}
-                                                {% if apply_privacy and pedigree.ff.is_confidential %}
-                                                    <span class="text-muted fst-italic">🔒 vertraulich</span>
-                                                {% else %}
-                                                    <a href="{{ pedigree.ff.get_absolute_url }}?tab=pedigree" class="text-decoration-none">{{ pedigree.ff.full_name }}</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="fst-italic text-muted">-</span>
-                                            {% endif %}
-                                        </td>
+                                        <td rowspan="4" class="w-33 p-2"><div class="border-start border-4 border-primary ps-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.person %}</div></td>
+                                        <td rowspan="2" class="w-33 p-2"><div class="border-start border-4 border-info ps-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.father %}</div></td>
+                                        <td class="w-33 p-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.ff compact=True %}</td>
                                     </tr>
-                                    
                                     <tr>
-                                        <td>
-                                            <span class="d-block text-muted small mb-1">Großmutter (väterlich)</span>
-                                            {% if pedigree.fm %}
-                                                {% if apply_privacy and pedigree.father.is_confidential %}
-                                                    <span class="text-muted fst-italic">🔒 vertraulich</span>
-                                                {% else %}
-                                                    <a href="{{ pedigree.fm.get_absolute_url }}?tab=pedigree" class="text-decoration-none">{{ pedigree.fm.full_name }}</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="fst-italic text-muted">-</span>
-                                            {% endif %}
-                                        </td>
+                                        <td class="p-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.fm compact=True %}</td>
                                     </tr>
-                                    
                                     <tr>
-                                        <td rowspan="2" class="bg-opacity-10 bg-danger">
-                                            <span class="d-block text-muted small mb-1">Mutter</span>
-                                            {% if pedigree.mother %}
-                                                {% if apply_privacy and pedigree.mother.is_confidential %}
-                                                    <span class="text-muted fst-italic">🔒 vertraulich</span>
-                                                {% else %}
-                                                    <a href="{{ pedigree.mother.get_absolute_url }}?tab=pedigree" class="text-decoration-none fw-semibold">{{ pedigree.mother.full_name }}</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="fst-italic text-muted">Unbekannt</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <span class="d-block text-muted small mb-1">Großvater (mütterlich)</span>
-                                            {% if pedigree.mf %}
-                                                {% if apply_privacy and pedigree.mf.is_confidential %}
-                                                    <span class="text-muted fst-italic">🔒 vertraulich</span>
-                                                {% else %}
-                                                    <a href="{{ pedigree.mf.get_absolute_url }}?tab=pedigree" class="text-decoration-none">{{ pedigree.mf.full_name }}</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="fst-italic text-muted">-</span>
-                                            {% endif %}
-                                        </td>
+                                        <td rowspan="2" class="p-2"><div class="border-start border-4 border-danger ps-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.mother %}</div></td>
+                                        <td class="p-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.mf compact=True %}</td>
                                     </tr>
-                                    
                                     <tr>
-                                        <td>
-                                            <span class="d-block text-muted small mb-1">Großmutter (mütterlich)</span>
-                                            {% if pedigree.mm %}
-                                                {% if apply_privacy and pedigree.mm.is_confidential %}
-                                                    <span class="text-muted fst-italic">🔒 vertraulich</span>
-                                                {% else %}
-                                                    <a href="{{ pedigree.mm.get_absolute_url }}?tab=pedigree" class="text-decoration-none">{{ pedigree.mm.full_name }}</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="fst-italic text-muted">-</span>
-                                            {% endif %}
-                                        </td>
+                                        <td class="p-2">{% include "genview/_pedigree_person_card.html" with card=pedigree_cards.mm compact=True %}</td>
                                     </tr>
-                                    
                                 </tbody>
                             </table>
                         </div>
 
-                        <!-- alternative table visualisation-->
-                        <div>
-                            <table class="table-custom">
-                                <tbody>
-                                    <tr>
-                                        <th>{% trans "Ausgangsperson" %}</th>
-                                        <th>{% trans "Eltern" %}</th>
-                                        <th>{% trans "Großeltern" %}</th>
-                                    </tr>
-                                    <tr>
-                                        <td rowspan="4" id="homePerson" class="person line-bottom">{% trans "Ausgangsperson" %}</td>
-                                        <td rowspan="2" id="Father" class="person line-bottom">{% trans "Vater" %}</td>
-                                        <td id="Grandfather" class="person grand line-bottom">{% trans "Großvater" %}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="bio grandDate line-left-down"><progress value="70" max="100">70 %</progress>
-                                            {% trans "Datum hier" %}</td>
-                                    </tr>
-                                    <tr>
-                                        <td rowspan="2" class="bio line-left-down"><progress value="70" max="100">70 %</progress>
-                                        {% trans "Datum hier" %}
-                                        </td>
-                                        <td class="person line-bottom grand line-left-up">{% trans "Großmutter" %}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="bio grandDate line-left"><progress value="70" max="100">70 %</progress>
-                                        {% trans "Datum hier" %}
-                                        </td>
-                                </tr>
-                                <tr>
-                                    <td rowspan="4" class="bio"><progress value="78" max="100">78 %</progress>
-                                        1940 - 2018
-                                    </td>
-                                    <td rowspan="2" class="person line-bottom line-left-up">{% trans "Mutter" %}</td>
-                                    <td class="person grand line-bottom">{% trans "Großvater" %}</td>
-                                </tr>
-                                <tr>
-                                    <td class="bio grandDate line-left-down"><progress value="70" max="100">70 %</progress>
-                                        {% trans "Datum hier" %}
-                                    </td>
-                                </tr>
-                                    <tr>
-                                        <td rowspan="2" class="bio"><progress value="70" max="100">70 %</progress>
-                                            {% trans "Datum hier" %}
-                                        </td>
-                                        <td class="person grand line-bottom line-left-up">{% trans "Großmutter" %}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="bio grandDate line-left"><progress value="70" max="100">70 %</progress>
-                                            {% trans "Datum hier" %}
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        
                     </div>
 
                     <div class="tab-pane fade" id="map-pane" role="tabpanel" aria-labelledby="map-tab">

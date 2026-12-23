@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import mimetypes
+import re
 from pathlib import Path
 
 from datetime import date
@@ -1183,13 +1184,67 @@ class IndividualDetailView(TreeAccessMixin, DetailView):
         # -------------------------------------------------------------
         father = _visible_relative(person.father, apply_privacy)
         mother = _visible_relative(person.mother, apply_privacy)
-        ctx['pedigree'] = {
-            'father': father,
-            'mother': mother,
-            'ff': _visible_relative(father.father if father else None, apply_privacy),
-            'fm': _visible_relative(father.mother if father else None, apply_privacy),
-            'mf': _visible_relative(mother.father if mother else None, apply_privacy),
-            'mm': _visible_relative(mother.mother if mother else None, apply_privacy),
+        pedigree_people = {
+            "person": person,
+            "father": father,
+            "mother": mother,
+            "ff": _visible_relative(father.father if father else None, apply_privacy),
+            "fm": _visible_relative(father.mother if father else None, apply_privacy),
+            "mf": _visible_relative(mother.father if mother else None, apply_privacy),
+            "mm": _visible_relative(mother.mother if mother else None, apply_privacy),
+        }
+        pedigree_person_ids = [
+            relative.pk for relative in pedigree_people.values() if relative is not None
+        ]
+        vital_events = apply_privacy_to_event_qs(
+            Event.objects.filter(
+                gedcom_tree_id=tree_id,
+                individual_id__in=pedigree_person_ids,
+                event_type__tag__in=("BIRT", "DEAT"),
+            ).select_related("event_type", "place").order_by("pk"),
+            apply_privacy,
+            tree_id,
+        )
+        vitals_by_person = {}
+        for event in vital_events:
+            vitals_by_person.setdefault(event.individual_id, {}).setdefault(
+                event.event_type.tag, event
+            )
+
+        def vital_summary(individual, event_tag):
+            event = vitals_by_person.get(individual.pk, {}).get(event_tag)
+            if not event:
+                return "", ""
+            if event.parsed_date:
+                year = str(event.parsed_date.year)
+            else:
+                match = re.search(r"\d{4}", event.raw_date or "")
+                year = match.group() if match else ""
+            place = event.place.short_name if event.place else ""
+            return year, place
+
+        def pedigree_card(individual, role):
+            if not individual:
+                return {"role": role, "person": None}
+            birth_year, birth_place = vital_summary(individual, "BIRT")
+            death_year, death_place = vital_summary(individual, "DEAT")
+            return {
+                "role": role,
+                "person": individual,
+                "birth_year": birth_year,
+                "birth_place": birth_place,
+                "death_year": death_year,
+                "death_place": death_place,
+            }
+
+        ctx["pedigree_cards"] = {
+            "person": pedigree_card(person, _("Ausgangsperson")),
+            "father": pedigree_card(father, _("Vater")),
+            "mother": pedigree_card(mother, _("Mutter")),
+            "ff": pedigree_card(pedigree_people["ff"], _("Großvater väterlich")),
+            "fm": pedigree_card(pedigree_people["fm"], _("Großmutter väterlich")),
+            "mf": pedigree_card(pedigree_people["mf"], _("Großvater mütterlich")),
+            "mm": pedigree_card(pedigree_people["mm"], _("Großmutter mütterlich")),
         }
 
         # -------------------------------------------------------------
