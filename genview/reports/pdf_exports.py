@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pymupdf
 
-from .walking import BIRT, DEAT, collect_ancestors, event_date_text, event_for, families_of, marriage_event
+from .walking import BIRT, DEAT, collect_ancestors, event_date_text, families_of
 
 
 INK = (0.12, 0.16, 0.22)
@@ -18,6 +18,8 @@ PAPER = (0.98, 0.985, 0.99)
 CARD = (1.0, 1.0, 1.0)
 LINE = (0.78, 0.82, 0.87)
 BAPTISM_TAGS = ("BAPM", "CHR")
+BURIAL_TAGS = ("BURI", "CREM")
+CHART_PAGE_DEPTH = 6
 
 
 def _event_line(label, event) -> str:
@@ -34,25 +36,39 @@ def _event_line(label, event) -> str:
     return ""
 
 
+def _event_lines(label, events) -> list[str]:
+    return [line for event in events if (line := _event_line(label, event))]
+
+
+def _events_for_tags(person, tags) -> list:
+    return [
+        event for event in person.events.all()
+        if getattr(event.event_type, "tag", None) in tags
+    ]
+
+
 def _marriage_lines(person, apply_privacy: bool) -> list[str]:
     lines: list[str] = []
     for family in families_of(person):
         if apply_privacy and family.is_confidential:
             continue
-        event = marriage_event(family)
-        if not event:
-            continue
-        line = _event_line("Heirat", event)
-        if line and line not in lines:
-            lines.append(line)
-    return lines[:2]
+        for event in family.events.all():
+            if getattr(event.event_type, "tag", None) != "MARR":
+                continue
+            line = _event_line("Heirat", event)
+            if line and line not in lines:
+                lines.append(line)
+    return lines
 
 
-def _baptism_event(person):
-    for event in person.events.all():
-        if getattr(event.event_type, "tag", None) in BAPTISM_TAGS:
-            return event
-    return None
+def _person_vital_lines(person, *, include_marriage: bool, apply_privacy: bool) -> list[str]:
+    lines = [*_event_lines("Geboren", _events_for_tags(person, (BIRT,)))]
+    lines.extend(_event_lines("Getauft", _events_for_tags(person, BAPTISM_TAGS)))
+    if include_marriage:
+        lines.extend(_marriage_lines(person, apply_privacy))
+    lines.extend(_event_lines("Gestorben", _events_for_tags(person, (DEAT,))))
+    lines.extend(_event_lines("Bestattet", _events_for_tags(person, BURIAL_TAGS)))
+    return lines
 
 
 def _portrait_bytes(person, apply_privacy: bool) -> bytes | None:
@@ -62,11 +78,20 @@ def _portrait_bytes(person, apply_privacy: bool) -> bytes | None:
             continue
         if apply_privacy and (media.is_private or getattr(media, "is_confidential", False)):
             continue
-        try:
-            with media.file.open("rb") as stream:
-                return stream.read()
-        except (OSError, ValueError):
-            continue
+        # Reports must not read the original (potentially very large) portrait.
+        # Existing thumbnails are sufficient for the small PDF card image.
+        # The mini variant is adequate for the display size and keeps a
+        # twelve-generation report compact.  Fall back to the 200px variant
+        # only for older media where the mini thumbnail is unavailable.
+        for field_name in ("thumb_mini", "thumb_small"):
+            thumbnail = getattr(media, field_name, None)
+            if not thumbnail or not thumbnail.name:
+                continue
+            try:
+                with thumbnail.open("rb") as stream:
+                    return stream.read()
+            except (OSError, ValueError):
+                continue
     return None
 
 
@@ -112,14 +137,11 @@ def _draw_person_card(
         size=10,
         font="hebo",
     )
-    birth = event_for(person, BIRT)
-    death = event_for(person, DEAT)
-    lines = [_event_line("Geb.", birth)]
-    if include_marriage:
-        lines.extend(_marriage_lines(person, apply_privacy))
-    lines.append(_event_line("Gest.", death))
+    lines = _person_vital_lines(
+        person, include_marriage=include_marriage, apply_privacy=apply_privacy
+    )
     y = rect.y0 + 40
-    for line in (line for line in lines if line):
+    for line in lines[:5]:
         _draw_wrapped(page, pymupdf.Rect(text_left, y, rect.x1 - inset, y + 15), line, size=6.9, color=MUTED)
         y += 14
 
@@ -147,16 +169,12 @@ def _draw_book_person_section(page, rect, person, *, role: str, child_node, numb
     child_label = f"{role.title()} von {child_node.ahnentafel}: {child_node.person.full_name()}"
     _draw_wrapped(page, pymupdf.Rect(text_left, rect.y0 + 70, rect.x1 - 16, rect.y0 + 86), child_label, size=7.4, color=MUTED)
 
-    lines = [
-        _event_line("Geboren", event_for(person, BIRT)),
-        _event_line("Getauft", _baptism_event(person)),
-        _event_line("Gestorben", event_for(person, DEAT)),
-    ]
-    y = rect.y0 + 148
-    for line in (line for line in lines if line):
-        _draw_wrapped(page, pymupdf.Rect(rect.x0 + 16, y, rect.x1 - 16, y + 18), line, size=8.5, color=INK)
-        page.draw_line(pymupdf.Point(rect.x0 + 16, y + 18), pymupdf.Point(rect.x1 - 16, y + 18), color=LINE, width=0.45)
-        y += 25
+    lines = _person_vital_lines(person, include_marriage=False, apply_privacy=apply_privacy)
+    y = rect.y0 + 126
+    for line in lines[:5]:
+        _draw_wrapped(page, pymupdf.Rect(rect.x0 + 16, y, rect.x1 - 16, y + 16), line, size=7.6, color=INK)
+        page.draw_line(pymupdf.Point(rect.x0 + 16, y + 17), pymupdf.Point(rect.x1 - 16, y + 17), color=LINE, width=0.45)
+        y += 18
 
 
 def _new_document(title: str):
@@ -172,23 +190,28 @@ def _finish(document) -> bytes:
         document.close()
 
 
-def ancestor_chart_pdf(tree, root, generations: int, *, apply_privacy: bool) -> bytes:
-    """One bottom-up, organisation-chart-style pedigree page."""
-    nodes = collect_ancestors(tree.pk, root.pk, generations, apply_privacy=apply_privacy)
-    by_number = {node.ahnentafel: node.person for node in nodes if node.ahnentafel}
-    deepest = max((node.generation for node in nodes), default=0)
+def _draw_chart_page(document, by_number, root_number: int, root, *, apply_privacy: bool, continuation: bool):
+    """Draw one readable bottom-up branch of up to six generations."""
+    base_generation = root_number.bit_length() - 1
+    deepest = max(
+        (number.bit_length() - 1 - base_generation for number in by_number), default=0
+    )
     card_width, card_height = 184, 106
     margin, header = 34, 65
     column_width, row_height = card_width + 24, card_height + 34
     page_width = max(842, margin * 2 + (2**deepest) * column_width)
     page_height = max(595, header + margin * 2 + (deepest + 1) * row_height)
-    document = _new_document("Vorfahrenbaum")
     page = document.new_page(width=page_width, height=page_height)
     page.draw_rect(page.rect, color=PAPER, fill=PAPER)
+    title = (
+        f"Vorfahrenbaum - Fortsetzung ab Nr. {root_number}: {root.full_name()}"
+        if continuation
+        else f"Vorfahrenbaum - {root.full_name()}"
+    )
     _draw_wrapped(
         page,
         pymupdf.Rect(margin, 18, page_width - margin, 56),
-        f"Vorfahrenbaum - {root.full_name()} ({deepest + 1} Generationen)",
+        title,
         size=17,
         font="hebo",
     )
@@ -202,8 +225,8 @@ def ancestor_chart_pdf(tree, root, generations: int, *, apply_privacy: bool) -> 
 
     positions = {}
     for number, person in by_number.items():
-        generation = number.bit_length() - 1
-        slot = number - (2**generation)
+        generation = number.bit_length() - 1 - base_generation
+        slot = number - root_number * (2**generation)
         span = 2 ** (deepest - generation)
         x_center = margin + (slot + 0.5) * span * column_width
         x0 = x_center - card_width / 2
@@ -224,6 +247,46 @@ def ancestor_chart_pdf(tree, root, generations: int, *, apply_privacy: bool) -> 
             page.draw_line(pymupdf.Point(parent_x, junction_y), pymupdf.Point(parent_x, parent_rect.y1), color=LINE, width=0.8)
     for number, person in by_number.items():
         _draw_person_card(page, positions[number], person, apply_privacy=apply_privacy, number=number)
+
+
+def ancestor_chart_pdf(tree, root, generations: int, *, apply_privacy: bool) -> bytes:
+    """A bottom-up pedigree PDF, continued over pages when depth exceeds six."""
+    nodes = collect_ancestors(tree.pk, root.pk, generations, apply_privacy=apply_privacy)
+    all_nodes = {node.ahnentafel: node.person for node in nodes if node.ahnentafel}
+    document = _new_document("Vorfahrenbaum")
+    first_page_nodes = {
+        number: person
+        for number, person in all_nodes.items()
+        if number.bit_length() - 1 <= CHART_PAGE_DEPTH
+    }
+    _draw_chart_page(
+        document, first_page_nodes, 1, root, apply_privacy=apply_privacy, continuation=False
+    )
+
+    # A full twelve-generation chart cannot fit legibly on one PDF page. Keep
+    # the single PDF, but continue each sixth-generation branch on its own
+    # readable organisation-chart page.
+    continuation_roots = sorted(
+        number for number in all_nodes if number.bit_length() - 1 == CHART_PAGE_DEPTH
+    )
+    for branch_root in continuation_roots:
+        branch_nodes = {}
+        for number, person in all_nodes.items():
+            generation = number.bit_length() - 1
+            if generation < CHART_PAGE_DEPTH:
+                continue
+            relative_generation = generation - CHART_PAGE_DEPTH
+            if number >> relative_generation == branch_root:
+                branch_nodes[number] = person
+        if len(branch_nodes) > 1:
+            _draw_chart_page(
+                document,
+                branch_nodes,
+                branch_root,
+                all_nodes[branch_root],
+                apply_privacy=apply_privacy,
+                continuation=True,
+            )
     return _finish(document)
 
 
@@ -277,10 +340,16 @@ def ancestor_book_pdf(tree, root, generations: int, *, apply_privacy: bool) -> b
         else:
             _draw_wrapped(page, pymupdf.Rect(42, 172, 553, 205), "Vater unbekannt", size=12, color=MUTED, align=1)
 
-        marriage = marriage_event(family)
-        marriage_text = _event_line("Heirat", marriage) or "Heiratsdaten nicht erfasst"
+        marriage_lines = _event_lines(
+            "Heirat",
+            [
+                event for event in family.events.all()
+                if getattr(event.event_type, "tag", None) == "MARR"
+            ],
+        )
+        marriage_text = "\n".join(marriage_lines) or "Heiratsdaten nicht erfasst"
         page.draw_line(pymupdf.Point(42, 352), pymupdf.Point(553, 352), color=LINE, width=1)
-        _draw_wrapped(page, pymupdf.Rect(55, 331, 540, 368), marriage_text, size=10, font="hebo", color=ACCENT, align=1)
+        _draw_wrapped(page, pymupdf.Rect(55, 326, 540, 373), marriage_text, size=8.5, font="hebo", color=ACCENT, align=1)
         page.draw_line(pymupdf.Point(42, 385), pymupdf.Point(553, 385), color=LINE, width=1)
 
         if wife:

@@ -277,6 +277,14 @@ class ReportViewAccessTests(TestCase):
         _event(self.tree, person=father, tag="BIRT", when=date(1900, 1, 1), place=place)
         _event(self.tree, person=mother, tag="BAPM", name="Taufe", when=date(1901, 2, 1), place=place)
         _event(self.tree, person=mother, tag="DEAT", name="Tod", when=date(1980, 1, 1), place=place)
+        _event(
+            self.tree,
+            person=mother,
+            tag="BURI",
+            name="Bestattung",
+            raw="NACH 1980",
+            place=place,
+        )
         _event(self.tree, family=family, tag="MARR", name="Heirat", when=date(1924, 5, 1), place=place)
         self.client.login(username="member", password="password")
 
@@ -286,7 +294,7 @@ class ReportViewAccessTests(TestCase):
         ):
             response = self.client.get(
                 reverse("genview:report-pdf", kwargs={"tree_id": self.tree.pk, "slug": slug}),
-                {"person_id": self.person.pk, "generations": 2},
+                {"person_id": self.person.pk, "generations": 12},
             )
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response["Content-Type"], "application/pdf")
@@ -295,6 +303,8 @@ class ReportViewAccessTests(TestCase):
             self.assertGreaterEqual(document.page_count, 1)
             page_text = document[0].get_text()
             self.assertIn(expected_title, page_text)
+            self.assertIn("Bestattet", page_text)
+            self.assertIn("NACH 1980", page_text)
             if slug == "ancestor-book-pdf":
                 self.assertIn("VATER", page_text)
                 self.assertIn("MUTTER", page_text)

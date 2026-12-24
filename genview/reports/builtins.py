@@ -171,7 +171,7 @@ class AncestorChartPdfReport(Report):
         "Ein druckbarer Vorfahrenbaum mit Karten, Portraits sowie Geburts-, Heirats- und Sterbedaten."
     )
     category = CATEGORY_PEDIGREE
-    parameters = (_person_param(), _generations_param(default=4, max_value=6))
+    parameters = (_person_param(), _generations_param(default=4, max_value=12))
     pdf_export = True
     pdf_kind = "ancestor-chart"
 
@@ -194,7 +194,7 @@ class AncestorBookPdfReport(Report):
         "Ein Familienblatt pro Vorfahrenpaar mit Portraits und den bekannten Lebensdaten."
     )
     category = CATEGORY_PEDIGREE
-    parameters = (_person_param(), _generations_param(default=4, max_value=8))
+    parameters = (_person_param(), _generations_param(default=4, max_value=12))
     pdf_export = True
     pdf_kind = "ancestor-book"
 
