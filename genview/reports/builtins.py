@@ -164,6 +164,52 @@ class AncestorReport(Report):
         return result
 
 
+class AncestorChartPdfReport(Report):
+    slug = "ancestor-chart-pdf"
+    title = _lazy("Vorfahrenbaum (PDF)")
+    description = _lazy(
+        "Ein druckbarer Vorfahrenbaum mit Karten, Portraits sowie Geburts-, Heirats- und Sterbedaten."
+    )
+    category = CATEGORY_PEDIGREE
+    parameters = (_person_param(), _generations_param(default=4, max_value=6))
+    pdf_export = True
+    pdf_kind = "ancestor-chart"
+
+    def run(self, tree, params, *, apply_privacy: bool) -> ReportResult:
+        nodes = collect_ancestors(
+            tree.pk, params["person_id"], params["generations"], apply_privacy=apply_privacy
+        )
+        result = ReportResult(title=str(self.title))
+        if nodes:
+            result.summary = _("Der Vorfahrenbaum ist zum PDF-Download bereit.")
+        else:
+            result.notes.append(_("Die gewählte Person wurde nicht gefunden oder ist vertraulich."))
+        return result
+
+
+class AncestorBookPdfReport(Report):
+    slug = "ancestor-book-pdf"
+    title = _lazy("Vorfahren-Familienbuch (PDF)")
+    description = _lazy(
+        "Ein Familienblatt pro Vorfahrenpaar mit Portraits und den bekannten Lebensdaten."
+    )
+    category = CATEGORY_PEDIGREE
+    parameters = (_person_param(), _generations_param(default=4, max_value=8))
+    pdf_export = True
+    pdf_kind = "ancestor-book"
+
+    def run(self, tree, params, *, apply_privacy: bool) -> ReportResult:
+        nodes = collect_ancestors(
+            tree.pk, params["person_id"], params["generations"], apply_privacy=apply_privacy
+        )
+        result = ReportResult(title=str(self.title))
+        if nodes:
+            result.summary = _("Das Vorfahren-Familienbuch ist zum PDF-Download bereit.")
+        else:
+            result.notes.append(_("Die gewählte Person wurde nicht gefunden oder ist vertraulich."))
+        return result
+
+
 class DescendantReport(Report):
     slug = "descendants"
     title = _lazy("Nachkommen")
@@ -718,6 +764,8 @@ class CalendarReport(Report):
 def register_builtin_reports() -> None:
     for report in (
         AncestorReport(),
+        AncestorChartPdfReport(),
+        AncestorBookPdfReport(),
         DescendantReport(),
         FamilyGroupReport(),
         MissingInformationReport(),

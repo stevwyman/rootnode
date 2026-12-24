@@ -83,6 +83,8 @@ class Report:
     description: str = ""
     category: str = CATEGORY_LISTS
     parameters: tuple[ReportParam, ...] = ()
+    pdf_export: bool = False
+    pdf_kind: str = ""
 
     def run(self, tree, params: dict[str, Any], *, apply_privacy: bool) -> ReportResult:
         raise NotImplementedError

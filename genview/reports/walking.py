@@ -9,7 +9,7 @@ from typing import Iterable
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 
 from genview.mixins import apply_privacy_to_individual_qs
-from genview.models import ChildFamilyLink, Event, Family, Individual
+from genview.models import ChildFamilyLink, Event, Family, Individual, MediaObject
 
 BIRT = "BIRT"
 DEAT = "DEAT"
@@ -41,6 +41,7 @@ def prefetch_people(qs):
         Prefetch("events", queryset=_event_qs()),
         Prefetch("families_as_husband", queryset=family_qs),
         Prefetch("families_as_wife", queryset=family_qs),
+        Prefetch("media_objects", queryset=MediaObject.objects.order_by("-is_portrait", "pk")),
         "sources",
     )
 

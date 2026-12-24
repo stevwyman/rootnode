@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from django.http import Http404
+from urllib.parse import urlencode
+
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.utils.translation import gettext as _
+from django.views import View
 from django.views.generic import TemplateView
 
 from .mixins import AuthenticatedTreeAccessMixin
@@ -65,9 +68,18 @@ class ReportRunView(AuthenticatedTreeAccessMixin, TemplateView):
                 "param_errors": errors,
                 "result": result,
                 "ran": running and not errors,
+                "pdf_url": self._pdf_url(report, params) if running and not errors else None,
             }
         )
         return context
+
+    def _pdf_url(self, report, params):
+        if not getattr(report, "pdf_export", False):
+            return None
+        query = urlencode({
+            name: value for name, value in params.items() if value is not None
+        })
+        return f"{reverse('genview:report-pdf', kwargs={'tree_id': self.gedcom_tree.pk, 'slug': report.slug})}?{query}"
 
     def _validate_scoped_objects(self, tree, params, apply_privacy) -> dict[str, str]:
         errors: dict[str, str] = {}
@@ -111,3 +123,41 @@ class ReportRunView(AuthenticatedTreeAccessMixin, TemplateView):
                 }
             )
         return fields
+
+
+class ReportPdfView(AuthenticatedTreeAccessMixin, View):
+    """Serve an in-memory PDF for a configured, tree-scoped report."""
+
+    def get(self, request, *args, **kwargs):
+        report = get_report(self.kwargs.get("slug", ""))
+        if report is None or not getattr(report, "pdf_export", False):
+            raise Http404()
+        params, errors = coerce_params(report, request.GET)
+        tree = self.gedcom_tree
+        person_id = params.get("person_id")
+        person = Individual.objects.filter(gedcom_tree=tree, pk=person_id).first()
+        if person is None:
+            errors["person_id"] = _("Diese Person gehört nicht zu diesem Stammbaum.")
+        elif self.get_apply_privacy() and person.is_confidential:
+            errors["person_id"] = _("Diese Person ist vertraulich.")
+        if errors:
+            return HttpResponseBadRequest("Ungültige Parameter für den Bericht.")
+
+        from .reports.pdf_exports import ancestor_book_pdf, ancestor_chart_pdf
+
+        generations = params["generations"]
+        if report.pdf_kind == "ancestor-chart":
+            content = ancestor_chart_pdf(
+                tree, person, generations, apply_privacy=self.get_apply_privacy()
+            )
+            filename = "vorfahrenbaum.pdf"
+        elif report.pdf_kind == "ancestor-book":
+            content = ancestor_book_pdf(
+                tree, person, generations, apply_privacy=self.get_apply_privacy()
+            )
+            filename = "vorfahren-familienbuch.pdf"
+        else:
+            raise Http404()
+        response = HttpResponse(content, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response

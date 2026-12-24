@@ -23,6 +23,11 @@
             <p class="text-muted mb-0">{{ report.description }}</p>
         </div>
         {% if ran %}
+        {% if pdf_url %}
+        <a href="{{ pdf_url }}" class="btn btn-primary">
+            ⬇️ {% trans "PDF herunterladen" %}
+        </a>
+        {% endif %}
         <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
             🖨️ {% trans "Drucken" %}
         </button>

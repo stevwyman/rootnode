@@ -175,6 +175,23 @@
                                     </li>
                                 </ul>
                             </div>
+                            <div class="dropdown ms-2">
+                                <button class="btn btn-outline-secondary btn-sm dropdown-toggle shadow-sm px-3" type="button" id="pdfReportActions" data-bs-toggle="dropdown" aria-expanded="false">
+                                    📄 {% trans "PDF-Berichte" %}
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-1" aria-labelledby="pdfReportActions">
+                                    <li>
+                                        <a class="dropdown-item py-2" href="{% url 'genview:report-run' tree_id=tree_id slug='ancestor-chart-pdf' %}?person_id={{ person.pk }}">
+                                            {% trans "Vorfahrenbaum" %}
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item py-2" href="{% url 'genview:report-run' tree_id=tree_id slug='ancestor-book-pdf' %}?person_id={{ person.pk }}">
+                                            {% trans "Vorfahren-Familienbuch" %}
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
                             {% endif %}
                             {% if can_edit or is_tree_admin %}
                             <div class="dropdown ms-3">

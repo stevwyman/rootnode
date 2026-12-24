@@ -1,5 +1,7 @@
 from datetime import date
 
+import pymupdf
+
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -205,6 +207,8 @@ class ReportViewAccessTests(TestCase):
         listing = self.client.get(self.list_url)
         self.assertEqual(listing.status_code, 200)
         self.assertContains(listing, "Vorfahren")
+        self.assertContains(listing, "Vorfahrenbaum")
+        self.assertContains(listing, "Vorfahren-Familienbuch")
         self.assertContains(listing, "Fehlende")
 
         form = self.client.get(self.run_url)
@@ -246,6 +250,45 @@ class ReportViewAccessTests(TestCase):
         child_block = content.split(child.full_name(), 1)[1]
         self.assertIn(spouse.full_name(), child_block)
         self.assertIn(self.person.full_name(), child_block)
+
+    def test_pedigree_pdf_reports_download_for_a_selected_person(self):
+        father = Individual.objects.create(
+            gedcom_tree=self.tree, given_name="Otto", surname="Beispiel"
+        )
+        mother = Individual.objects.create(
+            gedcom_tree=self.tree, given_name="Maria", surname="Beispiel"
+        )
+        family = Family.objects.create(
+            gedcom_tree=self.tree, husband=father, wife=mother
+        )
+        ChildFamilyLink.objects.create(child=self.person, family=family)
+        place = Place.objects.create(gedcom_tree=self.tree, name="Hamburg, Deutschland")
+        _event(self.tree, person=father, tag="BIRT", when=date(1900, 1, 1), place=place)
+        _event(self.tree, person=mother, tag="BAPM", name="Taufe", when=date(1901, 2, 1), place=place)
+        _event(self.tree, person=mother, tag="DEAT", name="Tod", when=date(1980, 1, 1), place=place)
+        _event(self.tree, family=family, tag="MARR", name="Heirat", when=date(1924, 5, 1), place=place)
+        self.client.login(username="member", password="password")
+
+        for slug, expected_title in (
+            ("ancestor-chart-pdf", "Vorfahrenbaum"),
+            ("ancestor-book-pdf", "Vorfahren-Familienbuch"),
+        ):
+            response = self.client.get(
+                reverse("genview:report-pdf", kwargs={"tree_id": self.tree.pk, "slug": slug}),
+                {"person_id": self.person.pk, "generations": 2},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Content-Type"], "application/pdf")
+            self.assertTrue(response.content.startswith(b"%PDF"))
+            document = pymupdf.open(stream=response.content, filetype="pdf")
+            self.assertGreaterEqual(document.page_count, 1)
+            page_text = document[0].get_text()
+            self.assertIn(expected_title, page_text)
+            if slug == "ancestor-book-pdf":
+                self.assertIn("VATER", page_text)
+                self.assertIn("MUTTER", page_text)
+                self.assertIn("Getauft", page_text)
+            document.close()
 
     def test_public_tree_still_requires_login(self):
         self.tree.is_public = True
