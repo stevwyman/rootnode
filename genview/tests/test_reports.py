@@ -223,6 +223,17 @@ class ReportViewAccessTests(TestCase):
         self.assertContains(result, "Eva Beispiel")
         self.assertContains(result, "Generation")
 
+        pdf_report = self.client.get(
+            reverse(
+                "genview:report-run",
+                kwargs={"tree_id": self.tree.pk, "slug": "ancestor-book-pdf"},
+            ),
+            {"run": "1", "person_id": self.person.pk, "generations": 3},
+        )
+        self.assertEqual(pdf_report.status_code, 200)
+        self.assertContains(pdf_report, "PDF herunterladen")
+        self.assertContains(pdf_report, "ancestor-book-pdf/pdf/")
+
     def test_descendant_report_page_shows_both_parents(self):
         spouse = Individual.objects.create(
             gedcom_tree=self.tree, given_name="Adam", surname="Beispiel"
