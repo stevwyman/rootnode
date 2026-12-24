@@ -1,7 +1,7 @@
 # ==========================================
 # Stage 1️⃣ Builder
 # ==========================================
-FROM registry.access.redhat.com/hi/python:3.14-builder AS builder
+FROM registry.access.redhat.com/hi/python:latest-builder AS builder
 USER root
 WORKDIR /app
 
@@ -33,7 +33,7 @@ RUN mkdir -p /data/genview
 # ==========================================
 # Stage 2️⃣ Final (Rootless & Hardened)
 # ==========================================
-FROM registry.access.redhat.com/hi/python:3.14 AS final
+FROM registry.access.redhat.com/hi/python:latest AS final
 
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
