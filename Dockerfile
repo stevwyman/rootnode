@@ -5,8 +5,30 @@ FROM registry.access.redhat.com/hi/python:latest-builder AS builder
 USER root
 WORKDIR /app
 
-# Install gettext ONLY in the builder for compilemessages
-RUN dnf install -y gettext && dnf clean all
+# The hardened runtime is distroless: install native dependencies in this
+# builder, then copy only their shared-library closure and fonts forward.
+RUN dnf install -y gettext pango fontconfig dejavu-sans-fonts && dnf clean all && \
+    runtime_root=/opt/weasyprint-runtime && \
+    mkdir -p "$runtime_root" && \
+    queue="/usr/lib64/libgobject-2.0.so.0 /usr/lib64/libpango-1.0.so.0 /usr/lib64/libharfbuzz.so.0 /usr/lib64/libfontconfig.so.1 /usr/lib64/libpangoft2-1.0.so.0" && \
+    while [ -n "$queue" ]; do \
+      next=""; \
+      for library in $queue; do \
+        target="$runtime_root$library"; \
+        if [ -f "$library" ] && [ ! -e "$target" ]; then \
+          mkdir -p "$(dirname "$target")"; \
+          cp -L "$library" "$target"; \
+          next="$next $(ldd "$library" | awk '/=> \/[^ ]+/ { print $3 } /^\/[^ ]+/ { print $1 }')"; \
+        fi; \
+      done; \
+      queue="$next"; \
+    done && \
+    fc-cache -f && \
+    mkdir -p "$runtime_root/etc" "$runtime_root/usr/share" "$runtime_root/var/cache" && \
+    cp -a /etc/fonts "$runtime_root/etc/" && \
+    cp -a /usr/share/fonts "$runtime_root/usr/share/" && \
+    cp -a /usr/share/fontconfig "$runtime_root/usr/share/" && \
+    cp -a /var/cache/fontconfig "$runtime_root/var/cache/"
 
 # Create virtual environment
 RUN python -m venv /opt/venv
@@ -42,14 +64,12 @@ ENV PATH="/opt/venv/bin:$PATH" \
 USER root
 WORKDIR /usr/src/app
 
-# WeasyPrint's wheel needs Pango at runtime.  It pulls its Cairo, HarfBuzz,
-# GLib, and font dependencies from the enabled Red Hat repositories.  Keeping
-# this to the documented runtime dependency avoids package names unavailable
-# in the minimal ``hi/python`` image.
-RUN dnf install -y pango && dnf clean all
-
 # Copy the venv from builder
 COPY --from=builder --chown=1001:0 /opt/venv /opt/venv
+
+# The runtime image has no package manager or shell.  Bring only the native
+# Pango stack and fonts required by WeasyPrint from the builder.
+COPY --from=builder /opt/weasyprint-runtime/ /
 
 # Copy the application code (now containing compiled translations)
 COPY --from=builder --chown=1001:0 /app /usr/src/app
