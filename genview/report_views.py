@@ -70,6 +70,7 @@ class ReportRunView(AuthenticatedTreeAccessMixin, TemplateView):
                 "result": result,
                 "ran": running and not errors,
                 "pdf_url": self._pdf_url(report, params) if running and not errors else None,
+                "preview_url": self._preview_url(report, params) if running and not errors else None,
             }
         )
         return context
@@ -81,6 +82,14 @@ class ReportRunView(AuthenticatedTreeAccessMixin, TemplateView):
             name: value for name, value in params.items() if value is not None
         })
         return f"{reverse('genview:report-pdf', kwargs={'tree_id': self.gedcom_tree.pk, 'slug': report.slug})}?{query}"
+
+    def _preview_url(self, report, params):
+        if getattr(report, "pdf_kind", "") != "ancestor-book":
+            return None
+        query = urlencode({
+            name: value for name, value in params.items() if value is not None
+        })
+        return f"{reverse('genview:report-preview', kwargs={'tree_id': self.gedcom_tree.pk, 'slug': report.slug})}?{query}"
 
     def _validate_scoped_objects(self, tree, params, apply_privacy) -> dict[str, str]:
         errors: dict[str, str] = {}
@@ -144,7 +153,8 @@ class ReportPdfView(AuthenticatedTreeAccessMixin, View):
         if errors:
             return HttpResponseBadRequest("Ungültige Parameter für den Bericht.")
 
-        from .reports.pdf_exports import ancestor_book_pdf, ancestor_chart_pdf
+        from .reports.ancestor_book_exports import ancestor_book_pdf
+        from .reports.pdf_exports import ancestor_chart_pdf
 
         generations = params["generations"]
         if report.pdf_kind == "ancestor-chart":
@@ -162,3 +172,37 @@ class ReportPdfView(AuthenticatedTreeAccessMixin, View):
         response = HttpResponse(content, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
+
+
+class ReportPreviewView(AuthenticatedTreeAccessMixin, View):
+    """Show the template-based ancestor family book before PDF download."""
+
+    def get(self, request, *args, **kwargs):
+        report = get_report(self.kwargs.get("slug", ""))
+        if report is None or getattr(report, "pdf_kind", "") != "ancestor-book":
+            raise Http404()
+        params, errors = coerce_params(report, request.GET)
+        tree = self.gedcom_tree
+        person_id = params.get("person_id")
+        person = Individual.objects.filter(gedcom_tree=tree, pk=person_id).first()
+        if person is None:
+            errors["person_id"] = _("Diese Person gehört nicht zu diesem Stammbaum.")
+        elif self.get_apply_privacy() and person.is_confidential:
+            errors["person_id"] = _("Diese Person ist vertraulich.")
+        if errors:
+            return HttpResponseBadRequest("Ungültige Parameter für den Bericht.")
+
+        from .reports.ancestor_book_exports import (
+            ancestor_book_context,
+            render_ancestor_book_html,
+        )
+
+        context = ancestor_book_context(
+            tree, person, params["generations"], apply_privacy=self.get_apply_privacy()
+        )
+        query = urlencode({name: value for name, value in params.items() if value is not None})
+        pdf_url = f"{reverse('genview:report-pdf', kwargs={'tree_id': tree.pk, 'slug': report.slug})}?{query}"
+        return HttpResponse(
+            render_ancestor_book_html(context, preview=True, pdf_url=pdf_url),
+            content_type="text/html; charset=utf-8",
+        )

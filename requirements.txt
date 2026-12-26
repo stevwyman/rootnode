@@ -17,4 +17,5 @@ qrcode
 requests
 whitenoise
 PyMuPDF>=1.22
+weasyprint>=67
 

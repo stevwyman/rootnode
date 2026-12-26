@@ -146,37 +146,6 @@ def _draw_person_card(
         y += 14
 
 
-def _draw_book_person_section(page, rect, person, *, role: str, child_node, number: int, apply_privacy: bool):
-    """Draw one half of a family sheet, styled after historic family forms."""
-    shape = page.new_shape()
-    shape.draw_rect(rect)
-    shape.finish(color=LINE, fill=CARD, width=0.8)
-    shape.commit()
-    _draw_wrapped(page, pymupdf.Rect(rect.x0 + 14, rect.y0 + 12, rect.x1 - 50, rect.y0 + 28), role.upper(), size=7.5, font="hebo", color=ACCENT)
-    _draw_wrapped(page, pymupdf.Rect(rect.x1 - 42, rect.y0 + 10, rect.x1 - 14, rect.y0 + 27), str(number), size=9, font="hebo", color=ACCENT, align=2)
-
-    text_left = rect.x0 + 16
-    portrait = _portrait_bytes(person, apply_privacy)
-    if portrait:
-        image_rect = pymupdf.Rect(rect.x0 + 16, rect.y0 + 42, rect.x0 + 104, rect.y0 + 130)
-        try:
-            page.insert_image(image_rect, stream=portrait, keep_proportion=True)
-            text_left = image_rect.x1 + 16
-        except (RuntimeError, ValueError):
-            pass
-
-    _draw_wrapped(page, pymupdf.Rect(text_left, rect.y0 + 42, rect.x1 - 16, rect.y0 + 68), person.full_name(), size=14, font="hebo")
-    child_label = f"{role.title()} von {child_node.ahnentafel}: {child_node.person.full_name()}"
-    _draw_wrapped(page, pymupdf.Rect(text_left, rect.y0 + 70, rect.x1 - 16, rect.y0 + 86), child_label, size=7.4, color=MUTED)
-
-    lines = _person_vital_lines(person, include_marriage=False, apply_privacy=apply_privacy)
-    y = rect.y0 + 126
-    for line in lines[:5]:
-        _draw_wrapped(page, pymupdf.Rect(rect.x0 + 16, y, rect.x1 - 16, y + 16), line, size=7.6, color=INK)
-        page.draw_line(pymupdf.Point(rect.x0 + 16, y + 17), pymupdf.Point(rect.x1 - 16, y + 17), color=LINE, width=0.45)
-        y += 18
-
-
 def _new_document(title: str):
     document = pymupdf.open()
     document.set_metadata({"title": title, "author": "RootNode", "subject": "Genealogy report"})
@@ -287,78 +256,4 @@ def ancestor_chart_pdf(tree, root, generations: int, *, apply_privacy: bool) -> 
                 apply_privacy=apply_privacy,
                 continuation=True,
             )
-    return _finish(document)
-
-
-def _ancestor_families(tree, root, generations: int, *, apply_privacy: bool):
-    nodes = collect_ancestors(tree.pk, root.pk, generations, apply_privacy=apply_privacy)
-    visible_people = {node.person.pk: node.person for node in nodes}
-    families = []
-    seen = set()
-    for node in nodes:
-        if node.generation >= generations:
-            continue
-        links = list(node.person.parental_families.all())
-        if not links:
-            continue
-        family = links[0].family
-        if not family or family.pk in seen:
-            continue
-        if apply_privacy and family.is_confidential:
-            continue
-        seen.add(family.pk)
-        husband = visible_people.get(family.husband_id)
-        wife = visible_people.get(family.wife_id)
-        if husband or wife:
-            families.append((node, family, husband, wife))
-    return families
-
-
-def ancestor_book_pdf(tree, root, generations: int, *, apply_privacy: bool) -> bytes:
-    """One modern family sheet per ancestor family."""
-    families = _ancestor_families(tree, root, generations, apply_privacy=apply_privacy)
-    document = _new_document("Vorfahren-Familienbuch")
-    if not families:
-        page = document.new_page(width=595, height=842)
-        _draw_wrapped(page, pymupdf.Rect(48, 76, 547, 128), "Vorfahren-Familienbuch", size=22, font="hebo")
-        _draw_wrapped(page, pymupdf.Rect(48, 135, 547, 170), f"Für {root.full_name()} wurden keine Vorfahrenfamilien gefunden.", size=11, color=MUTED)
-        return _finish(document)
-
-    for index, (child_node, family, husband, wife) in enumerate(families, start=1):
-        page = document.new_page(width=595, height=842)
-        page.draw_rect(page.rect, color=PAPER, fill=PAPER)
-        _draw_wrapped(page, pymupdf.Rect(42, 29, 553, 65), "Vorfahren-Familienbuch", size=18, font="hebo")
-        child_name = child_node.person.full_name()
-        _draw_wrapped(page, pymupdf.Rect(42, 63, 553, 80), f"Eltern von {child_node.ahnentafel}: {child_name}", size=8.5, color=MUTED)
-        _draw_wrapped(page, pymupdf.Rect(510, 38, 553, 55), str(index), size=9, font="hebo", color=ACCENT, align=2)
-
-        if husband:
-            _draw_book_person_section(
-                page, pymupdf.Rect(42, 105, 553, 316), husband, role="Vater", child_node=child_node,
-                apply_privacy=apply_privacy, number=child_node.ahnentafel * 2,
-            )
-        else:
-            _draw_wrapped(page, pymupdf.Rect(42, 172, 553, 205), "Vater unbekannt", size=12, color=MUTED, align=1)
-
-        marriage_lines = _event_lines(
-            "Heirat",
-            [
-                event for event in family.events.all()
-                if getattr(event.event_type, "tag", None) == "MARR"
-            ],
-        )
-        marriage_text = "\n".join(marriage_lines) or "Heiratsdaten nicht erfasst"
-        page.draw_line(pymupdf.Point(42, 352), pymupdf.Point(553, 352), color=LINE, width=1)
-        _draw_wrapped(page, pymupdf.Rect(55, 326, 540, 373), marriage_text, size=8.5, font="hebo", color=ACCENT, align=1)
-        page.draw_line(pymupdf.Point(42, 385), pymupdf.Point(553, 385), color=LINE, width=1)
-
-        if wife:
-            _draw_book_person_section(
-                page, pymupdf.Rect(42, 421, 553, 632), wife, role="Mutter", child_node=child_node,
-                apply_privacy=apply_privacy, number=child_node.ahnentafel * 2 + 1,
-            )
-        else:
-            _draw_wrapped(page, pymupdf.Rect(42, 488, 553, 521), "Mutter unbekannt", size=12, color=MUTED, align=1)
-
-        _draw_wrapped(page, pymupdf.Rect(42, 790, 553, 808), f"{root.full_name()} - Seite {index} von {len(families)}", size=7.5, color=MUTED, align=1)
     return _finish(document)

@@ -39,6 +39,11 @@ urlpatterns = [
         report_views.ReportPdfView.as_view(),
         name='report-pdf',
     ),
+    path(
+        'tree/<int:tree_id>/reports/<slug:slug>/preview/',
+        report_views.ReportPreviewView.as_view(),
+        name='report-preview',
+    ),
     path('tree/<int:tree_id>/delete/', views.TreeDeleteView.as_view(), name='tree-delete'),
     path(
         'tree/<int:tree_id>/gedcom/export/',

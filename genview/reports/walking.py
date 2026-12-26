@@ -30,13 +30,15 @@ def prefetch_people(qs):
             queryset=ChildFamilyLink.objects.select_related("child"),
         ),
     )
+    parental_family_qs = ChildFamilyLink.objects.select_related(
+        "family__husband", "family__wife",
+    ).prefetch_related(
+        Prefetch("family__events", queryset=_event_qs()),
+    )
     return qs.prefetch_related(
         Prefetch(
             "parental_families",
-            queryset=ChildFamilyLink.objects.select_related(
-                "family__husband",
-                "family__wife",
-            ),
+            queryset=parental_family_qs,
         ),
         Prefetch("events", queryset=_event_qs()),
         Prefetch("families_as_husband", queryset=family_qs),

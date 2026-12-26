@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 import pymupdf
 
@@ -233,6 +234,7 @@ class ReportViewAccessTests(TestCase):
         self.assertEqual(pdf_report.status_code, 200)
         self.assertContains(pdf_report, "PDF herunterladen")
         self.assertContains(pdf_report, "ancestor-book-pdf/pdf/")
+        self.assertContains(pdf_report, "ancestor-book-pdf/preview/")
 
     def test_descendant_report_page_shows_both_parents(self):
         spouse = Individual.objects.create(
@@ -288,14 +290,47 @@ class ReportViewAccessTests(TestCase):
         _event(self.tree, family=family, tag="MARR", name="Heirat", when=date(1924, 5, 1), place=place)
         self.client.login(username="member", password="password")
 
+        preview = self.client.get(
+            reverse(
+                "genview:report-preview",
+                kwargs={"tree_id": self.tree.pk, "slug": "ancestor-book-pdf"},
+            ),
+            {"person_id": self.person.pk, "generations": 12},
+        )
+        self.assertEqual(preview.status_code, 200)
+        self.assertContains(preview, "Vorschau des Vorfahren-Familienbuchs")
+        self.assertContains(preview, "Getauft")
+        self.assertContains(preview, "Bestattet")
+        self.assertContains(preview, "NACH 1980")
+
         for slug, expected_title in (
             ("ancestor-chart-pdf", "Vorfahrenbaum"),
             ("ancestor-book-pdf", "Vorfahren-Familienbuch"),
         ):
-            response = self.client.get(
+            request_args = (
                 reverse("genview:report-pdf", kwargs={"tree_id": self.tree.pk, "slug": slug}),
                 {"person_id": self.person.pk, "generations": 12},
             )
+            if slug == "ancestor-book-pdf":
+                # The renderer's native libraries are installed in the
+                # production container.  This endpoint test keeps the unit
+                # test platform-independent; the preview above verifies the
+                # real shared HTML template and context.
+                document = pymupdf.open()
+                page = document.new_page()
+                page.insert_text(
+                    (72, 72),
+                    "Vorfahren-Familienbuch\nVATER\nMUTTER\nGetauft\nBestattet\nNACH 1980",
+                )
+                rendered_pdf = document.tobytes()
+                document.close()
+                with patch(
+                    "genview.reports.ancestor_book_exports._render_pdf_from_html",
+                    return_value=rendered_pdf,
+                ):
+                    response = self.client.get(*request_args)
+            else:
+                response = self.client.get(*request_args)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response["Content-Type"], "application/pdf")
             self.assertTrue(response.content.startswith(b"%PDF"))

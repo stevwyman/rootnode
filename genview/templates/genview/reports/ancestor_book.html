@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Vorfahren-Familienbuch - {{ root_name }}</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    :root { --ink: #1d2b3d; --muted: #627285; --accent: #1768a6; --line: #c9d6e2; --paper: #fbfcfe; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #e8edf2; font-family: "DejaVu Sans", Arial, sans-serif; }
+    .preview-bar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; color: #fff; background: #182b3d; font-size: 14px; }
+    .preview-bar a { border-radius: 5px; padding: 8px 12px; color: #fff; background: var(--accent); text-decoration: none; font-weight: 700; }
+    .book { padding: 12mm 0; }
+    .family-sheet { position: relative; width: 210mm; min-height: 297mm; margin: 0 auto 12mm; padding: 16mm 17mm 15mm; background: var(--paper); page-break-after: always; break-after: page; }
+    .family-sheet:last-child { page-break-after: auto; break-after: auto; }
+    .report-heading { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 5mm; border-bottom: 0.8pt solid var(--ink); }
+    .report-heading h1 { margin: 0; font-size: 19pt; letter-spacing: 0.01em; }
+    .sheet-number { color: var(--accent); font-size: 9pt; font-weight: 700; }
+    .child-reference { margin: 3.5mm 0 7mm; color: var(--muted); font-size: 9pt; }
+    .person-panel { position: relative; min-height: 77mm; border: 0.8pt solid var(--line); padding: 7mm; }
+    .person-panel__heading { display: flex; justify-content: space-between; margin-bottom: 5mm; color: var(--accent); font-size: 8pt; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+    .person-panel__body { display: grid; grid-template-columns: 31mm 1fr; gap: 7mm; align-items: start; }
+    .portrait, .portrait-placeholder { width: 31mm; height: 38mm; border: 0.8pt solid var(--line); object-fit: cover; background: #eef3f8; }
+    .portrait-placeholder { display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 16pt; font-weight: 700; }
+    .person-name { margin: 0 0 2mm; font-size: 15pt; line-height: 1.15; }
+    .relationship { color: var(--muted); font-size: 8pt; }
+    .facts { margin: 5mm 0 0; border-top: 0.55pt solid var(--line); }
+    .fact { display: grid; grid-template-columns: 24mm 1fr; gap: 3mm; min-height: 8mm; padding: 2mm 0; border-bottom: 0.55pt solid var(--line); font-size: 8.5pt; }
+    .fact dt { color: var(--muted); }
+    .fact dd { margin: 0; }
+    .fact .place { color: var(--muted); }
+    .no-facts { margin: 7mm 0 0; color: var(--muted); font-size: 8.5pt; font-style: italic; }
+    .missing-parent { display: flex; min-height: 77mm; align-items: center; justify-content: center; border: 0.8pt dashed var(--line); color: var(--muted); font-size: 10pt; }
+    .marriage { display: grid; grid-template-columns: 24mm 1fr; gap: 6mm; align-items: start; margin: 7mm 0; padding: 4.5mm 6mm; border-top: 1.2pt solid var(--accent); border-bottom: 1.2pt solid var(--accent); }
+    .marriage__label { color: var(--accent); font-size: 8pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    .marriage .fact { display: block; min-height: 0; padding: 0 0 1.8mm; border-bottom: 0; font-size: 9pt; }
+    .marriage .fact + .fact { padding-top: 1.8mm; border-top: 0.55pt solid var(--line); }
+    .marriage-empty { color: var(--muted); font-size: 9pt; }
+    .sheet-footer { position: absolute; right: 17mm; bottom: 10mm; left: 17mm; color: var(--muted); font-size: 7.5pt; text-align: center; }
+    .empty { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 30mm 17mm; background: var(--paper); }
+    .empty h1 { margin: 0 0 5mm; font-size: 20pt; }
+    .empty p { color: var(--muted); font-size: 10pt; }
+    @media print { .preview-bar { display: none; } .book { padding: 0; } .family-sheet { margin: 0; } }
+  </style>
+</head>
+<body>
+  {% if preview %}
+  <header class="preview-bar">
+    <span>Vorschau des Vorfahren-Familienbuchs</span>
+    <a href="{{ pdf_url }}">PDF herunterladen</a>
+  </header>
+  {% endif %}
+  <main class="book">
+    {% for sheet in sheets %}
+    <section class="family-sheet">
+      <header class="report-heading">
+        <h1>Vorfahren-Familienbuch</h1>
+        <span class="sheet-number">Familienblatt {{ sheet.page_number }} / {{ sheet.page_count }}</span>
+      </header>
+      <p class="child-reference">Eltern von {{ sheet.child.number }}: {{ sheet.child.name }}</p>
+
+      {% if sheet.father %}
+      <section class="person-panel">
+        <div class="person-panel__heading"><span>{{ sheet.father.role }}</span><span>{{ sheet.father.number }}</span></div>
+        <div class="person-panel__body">
+          {% if sheet.father.portrait %}<img class="portrait" src="{{ sheet.father.portrait }}" alt="">{% else %}<div class="portrait-placeholder">{{ sheet.father.initials }}</div>{% endif %}
+          <div><h2 class="person-name">{{ sheet.father.name }}</h2><div class="relationship">{{ sheet.father.relationship }}</div></div>
+        </div>
+        {% if sheet.father.facts %}<dl class="facts">{% for fact in sheet.father.facts %}<div class="fact"><dt>{{ fact.label }}</dt><dd>{{ fact.date }}{% if fact.place %}<span class="place"> · {{ fact.place }}</span>{% endif %}</dd></div>{% endfor %}</dl>{% else %}<p class="no-facts">Keine Lebensdaten erfasst.</p>{% endif %}
+      </section>
+      {% else %}<section class="missing-parent">Vater unbekannt</section>{% endif %}
+
+      <section class="marriage">
+        <div class="marriage__label">Heirat</div>
+        <div>{% for fact in sheet.marriages %}<div class="fact"><dd>{{ fact.date }}{% if fact.place %}<span class="place"> · {{ fact.place }}</span>{% endif %}</dd></div>{% empty %}<span class="marriage-empty">Heiratsdaten nicht erfasst.</span>{% endfor %}</div>
+      </section>
+
+      {% if sheet.mother %}
+      <section class="person-panel">
+        <div class="person-panel__heading"><span>{{ sheet.mother.role }}</span><span>{{ sheet.mother.number }}</span></div>
+        <div class="person-panel__body">
+          {% if sheet.mother.portrait %}<img class="portrait" src="{{ sheet.mother.portrait }}" alt="">{% else %}<div class="portrait-placeholder">{{ sheet.mother.initials }}</div>{% endif %}
+          <div><h2 class="person-name">{{ sheet.mother.name }}</h2><div class="relationship">{{ sheet.mother.relationship }}</div></div>
+        </div>
+        {% if sheet.mother.facts %}<dl class="facts">{% for fact in sheet.mother.facts %}<div class="fact"><dt>{{ fact.label }}</dt><dd>{{ fact.date }}{% if fact.place %}<span class="place"> · {{ fact.place }}</span>{% endif %}</dd></div>{% endfor %}</dl>{% else %}<p class="no-facts">Keine Lebensdaten erfasst.</p>{% endif %}
+      </section>
+      {% else %}<section class="missing-parent">Mutter unbekannt</section>{% endif %}
+      <footer class="sheet-footer">{{ root_name }} · Seite {{ sheet.page_number }} von {{ sheet.page_count }}</footer>
+    </section>
+    {% empty %}
+    <section class="empty"><h1>Vorfahren-Familienbuch</h1><p>Für {{ root_name }} wurden keine Vorfahrenfamilien gefunden.</p></section>
+    {% endfor %}
+  </main>
+</body>
+</html>
