@@ -1,0 +1,47 @@
+<style>
+  body { color: #1d2b3d; font-family: sans-serif; font-size: 9pt; }
+  table { border-collapse: collapse; width: 100%; }
+  .header { border-bottom: 1pt solid #1d2b3d; margin-bottom: 12pt; }
+  .title { font-size: 20pt; font-weight: bold; }
+  .sheet-number { color: #1768a6; font-size: 8pt; font-weight: bold; text-align: right; }
+  .child { color: #627285; font-size: 9pt; margin: 0 0 16pt 0; }
+  .panel { border: 0.8pt solid #c9d6e2; padding: 14pt; margin-bottom: 15pt; }
+  .panel-head { color: #1768a6; font-size: 8pt; font-weight: bold; letter-spacing: 1pt; }
+  .panel-number { color: #1768a6; font-size: 9pt; font-weight: bold; text-align: right; }
+  .portrait { border: 0.8pt solid #c9d6e2; width: 74pt; height: 92pt; }
+  .initials { border: 0.8pt solid #c9d6e2; background-color: #eef3f8; color: #1768a6; font-size: 17pt; font-weight: bold; text-align: center; padding-top: 32pt; width: 74pt; height: 60pt; }
+  .name { font-size: 15pt; font-weight: bold; }
+  .relationship, .muted { color: #627285; font-size: 8pt; }
+  .facts { margin-top: 13pt; }
+  .facts td { border-top: 0.5pt solid #c9d6e2; padding: 5pt 0; }
+  .facts .label { color: #627285; width: 78pt; }
+  .marriage { border-top: 1.2pt solid #1768a6; border-bottom: 1.2pt solid #1768a6; margin: 15pt 0; padding: 9pt; }
+  .marriage-label { color: #1768a6; font-size: 8pt; font-weight: bold; letter-spacing: 1pt; width: 80pt; }
+  .footer { color: #627285; font-size: 7pt; text-align: center; margin-top: 14pt; }
+  .missing { border: 0.8pt dashed #c9d6e2; color: #627285; padding: 45pt 0; text-align: center; }
+</style>
+{% if sheet %}
+  <table class="header"><tr><td class="title">Vorfahren-Familienbuch</td><td class="sheet-number">Familienblatt {{ sheet.page_number }} / {{ sheet.page_count }}</td></tr></table>
+  <p class="child">Eltern von {{ sheet.child.number }}: {{ sheet.child.name }}</p>
+
+  {% if sheet.father %}
+  <div class="panel">
+    <table><tr><td class="panel-head">{{ sheet.father.role }}</td><td class="panel-number">{{ sheet.father.number }}</td></tr></table>
+    <table><tr><td style="width: 90pt; vertical-align: top;">{% if sheet.father.portrait %}<img class="portrait" src="{{ sheet.father.portrait }}">{% else %}<div class="initials">{{ sheet.father.initials }}</div>{% endif %}</td><td style="vertical-align: top;"><p class="name">{{ sheet.father.name }}</p><p class="relationship">{{ sheet.father.relationship }}</p></td></tr></table>
+    {% if sheet.father.facts %}<table class="facts">{% for fact in sheet.father.facts %}<tr><td class="label">{{ fact.label }}</td><td>{{ fact.date }}{% if fact.place %} <span class="muted">· {{ fact.place }}</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">Keine Lebensdaten erfasst.</p>{% endif %}
+  </div>
+  {% else %}<div class="missing">Vater unbekannt</div>{% endif %}
+
+  <div class="marriage"><table><tr><td class="marriage-label">HEIRAT</td><td>{% for fact in sheet.marriages %}<p>{{ fact.date }}{% if fact.place %} <span class="muted">· {{ fact.place }}</span>{% endif %}</p>{% empty %}<span class="muted">Heiratsdaten nicht erfasst.</span>{% endfor %}</td></tr></table></div>
+
+  {% if sheet.mother %}
+  <div class="panel">
+    <table><tr><td class="panel-head">{{ sheet.mother.role }}</td><td class="panel-number">{{ sheet.mother.number }}</td></tr></table>
+    <table><tr><td style="width: 90pt; vertical-align: top;">{% if sheet.mother.portrait %}<img class="portrait" src="{{ sheet.mother.portrait }}">{% else %}<div class="initials">{{ sheet.mother.initials }}</div>{% endif %}</td><td style="vertical-align: top;"><p class="name">{{ sheet.mother.name }}</p><p class="relationship">{{ sheet.mother.relationship }}</p></td></tr></table>
+    {% if sheet.mother.facts %}<table class="facts">{% for fact in sheet.mother.facts %}<tr><td class="label">{{ fact.label }}</td><td>{{ fact.date }}{% if fact.place %} <span class="muted">· {{ fact.place }}</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">Keine Lebensdaten erfasst.</p>{% endif %}
+  </div>
+  {% else %}<div class="missing">Mutter unbekannt</div>{% endif %}
+  <p class="footer">{{ root_name }} · Seite {{ sheet.page_number }} von {{ sheet.page_count }}</p>
+{% else %}
+  <p class="title">Vorfahren-Familienbuch</p><p class="muted">Für {{ root_name }} wurden keine Vorfahrenfamilien gefunden.</p>
+{% endif %}

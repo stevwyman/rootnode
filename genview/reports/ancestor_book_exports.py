@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import mimetypes
 
+import pymupdf
+
 from django.template.loader import render_to_string
 
 from .walking import BIRT, DEAT, collect_ancestors, event_date_text
@@ -150,11 +152,16 @@ def render_ancestor_book_html(context: dict, *, preview: bool = False, pdf_url: 
     )
 
 
-def _render_pdf_from_html(html: str) -> bytes:
-    """Keep the renderer behind a small seam for tests and alternate runtimes."""
-    from weasyprint import HTML
+def _render_pdf_from_html(html: str):
+    """Render portable HTML with PyMuPDF's built-in story engine."""
+    story = pymupdf.Story(html=html)
+    mediabox = pymupdf.Rect(0, 0, 595, 842)  # A4
+    content_rect = pymupdf.Rect(36, 34, 559, 808)
 
-    return HTML(string=html).write_pdf()
+    def rectfn(_rect_num, _filled):
+        return mediabox, content_rect, pymupdf.Matrix(1, 1)
+
+    return story.write_with_links(rectfn)
 
 
 def ancestor_book_pdf(tree, root, generations: int, *, apply_privacy: bool) -> bytes:
@@ -162,4 +169,19 @@ def ancestor_book_pdf(tree, root, generations: int, *, apply_privacy: bool) -> b
     context = ancestor_book_context(
         tree, root, generations, apply_privacy=apply_privacy
     )
-    return _render_pdf_from_html(render_ancestor_book_html(context))
+    document = pymupdf.open()
+    sheets = context["sheets"] or [None]
+    try:
+        for sheet in sheets:
+            html = render_to_string(
+                "genview/reports/ancestor_book_pdf_sheet.html",
+                {"root_name": context["root_name"], "sheet": sheet},
+            )
+            rendered = _render_pdf_from_html(html)
+            try:
+                document.insert_pdf(rendered)
+            finally:
+                rendered.close()
+        return document.tobytes(garbage=4, deflate=True)
+    finally:
+        document.close()

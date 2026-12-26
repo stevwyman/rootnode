@@ -1,5 +1,4 @@
 from datetime import date
-from unittest.mock import patch
 
 import pymupdf
 
@@ -311,26 +310,7 @@ class ReportViewAccessTests(TestCase):
                 reverse("genview:report-pdf", kwargs={"tree_id": self.tree.pk, "slug": slug}),
                 {"person_id": self.person.pk, "generations": 12},
             )
-            if slug == "ancestor-book-pdf":
-                # The renderer's native libraries are installed in the
-                # production container.  This endpoint test keeps the unit
-                # test platform-independent; the preview above verifies the
-                # real shared HTML template and context.
-                document = pymupdf.open()
-                page = document.new_page()
-                page.insert_text(
-                    (72, 72),
-                    "Vorfahren-Familienbuch\nVATER\nMUTTER\nGetauft\nBestattet\nNACH 1980",
-                )
-                rendered_pdf = document.tobytes()
-                document.close()
-                with patch(
-                    "genview.reports.ancestor_book_exports._render_pdf_from_html",
-                    return_value=rendered_pdf,
-                ):
-                    response = self.client.get(*request_args)
-            else:
-                response = self.client.get(*request_args)
+            response = self.client.get(*request_args)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response["Content-Type"], "application/pdf")
             self.assertTrue(response.content.startswith(b"%PDF"))
@@ -341,8 +321,8 @@ class ReportViewAccessTests(TestCase):
             self.assertIn("Bestattet", page_text)
             self.assertIn("NACH 1980", page_text)
             if slug == "ancestor-book-pdf":
-                self.assertIn("VATER", page_text)
-                self.assertIn("MUTTER", page_text)
+                self.assertIn("Vater", page_text)
+                self.assertIn("Mutter", page_text)
                 self.assertIn("Getauft", page_text)
             document.close()
 
