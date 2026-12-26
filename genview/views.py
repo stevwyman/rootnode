@@ -5,6 +5,7 @@ import os
 import mimetypes
 import re
 from pathlib import Path
+from urllib.parse import urlencode
 
 from datetime import date
 from itertools import chain
@@ -2383,6 +2384,77 @@ class ProtectedMediaFileView(TreeAccessMixin, DetailView):
         return response
 
 
+MEDIA_GALLERY_SORT_FIELDS = ("title", "category", "is_portrait", "id")
+MEDIA_GALLERY_DEFAULT_SORT = "title"
+MEDIA_GALLERY_STATE_FIELDS = ("q", "category", "faces", "links", "sort", "dir", "page")
+
+
+def _media_gallery_ordering(request):
+    sort_field = request.GET.get("sort", MEDIA_GALLERY_DEFAULT_SORT)
+    if sort_field not in MEDIA_GALLERY_SORT_FIELDS:
+        sort_field = MEDIA_GALLERY_DEFAULT_SORT
+    return f"-{sort_field}" if request.GET.get("dir", "asc") == "desc" else sort_field
+
+
+def _media_gallery_queryset(request, tree_id, apply_privacy, *, ordering):
+    """The visible, filtered media set used by the gallery and its navigator."""
+    qs = MediaObject.objects.filter(gedcom_tree_id=tree_id)
+    search_query = request.GET.get("q", "").strip()
+    if search_query:
+        qs = qs.filter(
+            Q(title__icontains=search_query)
+            | Q(description__icontains=search_query)
+            | Q(individuals__given_name__icontains=search_query)
+            | Q(individuals__surname__icontains=search_query)
+        )
+    category = request.GET.get("category", "").strip()
+    if category:
+        qs = qs.filter(category=category)
+    qs = qs.distinct()
+
+    if request.GET.get("faces", "").strip() == "unlinked":
+        qs = qs.filter(facetags__individual__isnull=True).distinct()
+
+    if request.GET.get("links", "").strip() == "unlinked":
+        media_pk = OuterRef("pk")
+        qs = qs.filter(
+            ~Exists(MediaObject.individuals.through.objects.filter(mediaobject_id=media_pk)),
+            ~Exists(MediaObject.families.through.objects.filter(mediaobject_id=media_pk)),
+            ~Exists(MediaObject.events.through.objects.filter(mediaobject_id=media_pk)),
+            ~Exists(MediaObject.places.through.objects.filter(mediaobject_id=media_pk)),
+            ~Exists(MediaObject.sources.through.objects.filter(mediaobject_id=media_pk)),
+        )
+    # A primary-key tie-breaker keeps next/previous navigation stable when
+    # several media records have the same title or category.
+    return apply_privacy_to_media_qs(qs.order_by(ordering, "pk"), apply_privacy, tree_id)
+
+
+def _media_gallery_state(request, *, include_marker: bool) -> str:
+    """Preserve only the gallery controls; never forward arbitrary query data."""
+    params = {}
+    for name in MEDIA_GALLERY_STATE_FIELDS:
+        value = request.GET.get(name, "").strip()
+        if value:
+            params[name] = value
+    if params.get("sort") not in MEDIA_GALLERY_SORT_FIELDS:
+        params["sort"] = MEDIA_GALLERY_DEFAULT_SORT
+    if params.get("dir") not in ("asc", "desc"):
+        params["dir"] = "asc"
+    if params.get("faces") != "unlinked":
+        params.pop("faces", None)
+    if params.get("links") != "unlinked":
+        params.pop("links", None)
+    if params.get("page"):
+        try:
+            if int(params["page"]) < 1:
+                params.pop("page")
+        except ValueError:
+            params.pop("page")
+    if include_marker:
+        params["gallery"] = "1"
+    return urlencode(params)
+
+
 class MediaObjectDetailView(TreeAccessMixin, DetailView):
     model = MediaObject
     template_name = "genview/mediaobject_detail.html"
@@ -2432,6 +2504,38 @@ class MediaObjectDetailView(TreeAccessMixin, DetailView):
         inds = Individual.objects.filter(gedcom_tree_id=self.kwargs.get("tree_id"))
         inds = apply_privacy_to_individual_qs(inds, self.get_apply_privacy())
         ctx["individuals"] = inds.only("id", "given_name", "surname")
+        if self.request.GET.get("gallery") == "1":
+            tree_id = self.kwargs["tree_id"]
+            state = _media_gallery_state(self.request, include_marker=True)
+            visible_ids = list(
+                _media_gallery_queryset(
+                    self.request,
+                    tree_id,
+                    self.get_apply_privacy(),
+                    ordering=_media_gallery_ordering(self.request),
+                ).values_list("pk", flat=True)
+            )
+            try:
+                position = visible_ids.index(self.object.pk)
+            except ValueError:
+                # The medium may have changed since the gallery was opened.
+                # Do not expose a neighbour from a set that does not contain it.
+                position = None
+            if position is not None:
+                detail_url = lambda pk: (
+                    f"{reverse('genview:media-detail', kwargs={'tree_id': tree_id, 'pk': pk})}?{state}"
+                )
+                ctx["gallery_position"] = position + 1
+                ctx["gallery_total"] = len(visible_ids)
+                if position:
+                    ctx["gallery_previous_url"] = detail_url(visible_ids[position - 1])
+                if position + 1 < len(visible_ids):
+                    ctx["gallery_next_url"] = detail_url(visible_ids[position + 1])
+                list_state = _media_gallery_state(self.request, include_marker=False)
+                list_url = reverse("genview:media-list", kwargs={"tree_id": tree_id})
+                ctx["gallery_return_url"] = (
+                    f"{list_url}?{list_state}" if list_state else list_url
+                )
         
         return ctx
     
@@ -2714,7 +2818,7 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
     paginate_by = 24
 
     # --- Konfiguration für SortableListViewMixin ---
-    sortable_fields = ['title', 'category', 'is_portrait', 'id']
+    sortable_fields = MEDIA_GALLERY_SORT_FIELDS
     default_sort_field = 'title'
     default_sort_dir = 'asc'
 
@@ -2723,51 +2827,12 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
     exact_filter_fields = ['category']
 
     def get_queryset(self):
-        # 1. Nur Medien des aktuellen Baums holen
-        qs = super().get_queryset().filter(gedcom_tree_id=self.kwargs['tree_id'])
-        
-        # 2. Die Filter (Suche & Kategorie) aus dem Mixin anwenden
-        qs = qs.filter(self.get_queryset_filters()).distinct()
-
-        # 3. Optional: nur Medien mit noch nicht verknüpften Gesichtern
-        faces_filter = self.request.GET.get("faces", "").strip()
-        if faces_filter == "unlinked":
-            qs = qs.filter(facetags__individual__isnull=True).distinct()
-
-        # 3b. Optional: Medien ohne Verknüpfung zu Person, Familie, Ereignis, Ort, Quelle
-        links_filter = self.request.GET.get("links", "").strip()
-        if links_filter == "unlinked":
-            media_pk = OuterRef("pk")
-            qs = qs.filter(
-                ~Exists(
-                    MediaObject.individuals.through.objects.filter(
-                        mediaobject_id=media_pk
-                    )
-                ),
-                ~Exists(
-                    MediaObject.families.through.objects.filter(
-                        mediaobject_id=media_pk
-                    )
-                ),
-                ~Exists(
-                    MediaObject.events.through.objects.filter(
-                        mediaobject_id=media_pk
-                    )
-                ),
-                ~Exists(
-                    MediaObject.places.through.objects.filter(
-                        mediaobject_id=media_pk
-                    )
-                ),
-                ~Exists(
-                    MediaObject.sources.through.objects.filter(
-                        mediaobject_id=media_pk
-                    )
-                ),
-            )
-        
-        # 4. Die Sortierung aus dem Mixin anwenden
-        qs = qs.order_by(self.get_ordering())
+        qs = _media_gallery_queryset(
+            self.request,
+            self.kwargs["tree_id"],
+            self.get_apply_privacy(),
+            ordering=self.get_ordering(),
+        )
 
         # Face tags: linked vs still unassigned (Subquery avoids M2M search inflate)
         linked_faces = (
@@ -2799,9 +2864,6 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
             ),
         )
 
-        qs = apply_privacy_to_media_qs(
-            qs, self.get_apply_privacy(), self.kwargs["tree_id"]
-        )
         return qs.prefetch_related(
             "individuals",
             "families__husband",
@@ -2822,6 +2884,9 @@ class MediaObjectListView(TreeAccessMixin, SortableListViewMixin, FilterableList
         context['category_choices'] = MediaObject.Category.choices
         context['current_filter_faces'] = self.request.GET.get('faces', '')
         context['current_filter_links'] = self.request.GET.get('links', '')
+        context["gallery_navigation_query"] = _media_gallery_state(
+            self.request, include_marker=True
+        )
         
         return context
 

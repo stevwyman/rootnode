@@ -42,17 +42,11 @@ ENV PATH="/opt/venv/bin:$PATH" \
 USER root
 WORKDIR /usr/src/app
 
-# WeasyPrint renders the HTML family-book report.  Keep its native text,
-# image, and font libraries in the runtime image (not only the build stage).
-RUN dnf install -y \
-    cairo \
-    fontconfig \
-    gdk-pixbuf2 \
-    glib2 \
-    harfbuzz \
-    pango \
-    dejavu-sans-fonts \
-    && dnf clean all
+# WeasyPrint's wheel needs Pango at runtime.  It pulls its Cairo, HarfBuzz,
+# GLib, and font dependencies from the enabled Red Hat repositories.  Keeping
+# this to the documented runtime dependency avoids package names unavailable
+# in the minimal ``hi/python`` image.
+RUN dnf install -y pango && dnf clean all
 
 # Copy the venv from builder
 COPY --from=builder --chown=1001:0 /opt/venv /opt/venv

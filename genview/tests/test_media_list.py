@@ -118,3 +118,75 @@ class MediaObjectListRelationsTests(TestCase):
         self.assertNotContains(response, "Taufschein Max")
         self.assertNotContains(response, "Nur Ort")
         self.assertNotContains(response, "Nur Quelle")
+
+    def test_gallery_navigation_keeps_the_filtered_sorted_media_set(self):
+        first = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Serie Alpha",
+            category=MediaObject.Category.DOCUMENT,
+        )
+        middle = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Serie Bravo",
+            category=MediaObject.Category.DOCUMENT,
+        )
+        last = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Serie Charlie",
+            category=MediaObject.Category.DOCUMENT,
+        )
+        filters = {"q": "Serie", "sort": "title", "dir": "asc"}
+        listing = self.client.get(self.url, filters)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(
+            listing.context["gallery_navigation_query"],
+            "q=Serie&sort=title&dir=asc&gallery=1",
+        )
+        detail_url = reverse(
+            "genview:media-detail", kwargs={"tree_id": self.tree.pk, "pk": middle.pk}
+        )
+
+        detail = self.client.get(detail_url, {**filters, "gallery": "1"})
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.context["gallery_position"], 2)
+        self.assertEqual(detail.context["gallery_total"], 3)
+        self.assertIn(str(first.pk), detail.context["gallery_previous_url"])
+        self.assertIn(str(last.pk), detail.context["gallery_next_url"])
+        self.assertEqual(
+            detail.context["gallery_return_url"],
+            f"{self.url}?q=Serie&sort=title&dir=asc",
+        )
+
+    def test_gallery_navigation_never_includes_private_media(self):
+        visible_media = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Öffentliches Bild",
+            category=MediaObject.Category.PHOTO,
+        )
+        private_media = MediaObject.objects.create(
+            gedcom_tree=self.tree,
+            title="Privates Bild",
+            category=MediaObject.Category.PHOTO,
+            is_private=True,
+        )
+        self.tree.is_public = True
+        self.tree.save(update_fields=["is_public"])
+        self.client.logout()
+        detail_url = reverse(
+            "genview:media-detail", kwargs={"tree_id": self.tree.pk, "pk": visible_media.pk}
+        )
+
+        detail = self.client.get(detail_url, {"gallery": "1", "sort": "id", "dir": "asc"})
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.context["gallery_total"], 2)
+        self.assertNotIn(str(private_media.pk), detail.context["gallery_previous_url"])
+        self.assertNotIn("gallery_next_url", detail.context)
+
+        private_detail = self.client.get(
+            reverse(
+                "genview:media-detail",
+                kwargs={"tree_id": self.tree.pk, "pk": private_media.pk},
+            ),
+            {"gallery": "1", "sort": "id", "dir": "asc"},
+        )
+        self.assertEqual(private_detail.status_code, 403)

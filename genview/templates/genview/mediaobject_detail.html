@@ -8,7 +8,26 @@
         <h2>🏞️ {{ media.title }}</h2>
         {% include "genview/_entity_tags.html" with tagged=media tag_target="media" wrapper_class="mt-2" %}
         </div>
-        <a href="javascript:history.back()" class="btn btn-outline-secondary">&larr; {% trans "Zurück zur Übersicht" %}</a>
+        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2">
+            {% if gallery_position %}
+            <div class="btn-group" role="group" aria-label="{% trans 'Galerie-Navigation' %}">
+                {% if gallery_previous_url %}
+                <a href="{{ gallery_previous_url }}" class="btn btn-outline-primary" aria-label="{% trans 'Vorheriges Medium' %}">&larr;</a>
+                {% else %}
+                <span class="btn btn-outline-secondary disabled" aria-disabled="true">&larr;</span>
+                {% endif %}
+                <span class="btn btn-outline-secondary disabled" aria-disabled="true">{{ gallery_position }} / {{ gallery_total }}</span>
+                {% if gallery_next_url %}
+                <a href="{{ gallery_next_url }}" class="btn btn-outline-primary" aria-label="{% trans 'Nächstes Medium' %}">&rarr;</a>
+                {% else %}
+                <span class="btn btn-outline-secondary disabled" aria-disabled="true">&rarr;</span>
+                {% endif %}
+            </div>
+            <a href="{{ gallery_return_url }}" class="btn btn-outline-secondary">&larr; {% trans "Zurück zur Übersicht" %}</a>
+            {% else %}
+            <a href="javascript:history.back()" class="btn btn-outline-secondary">&larr; {% trans "Zurück zur Übersicht" %}</a>
+            {% endif %}
+        </div>
     {% endblock%}
 
     {% block left %}
